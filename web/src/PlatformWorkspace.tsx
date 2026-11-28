@@ -1,3 +1,4 @@
+import { OrderTimeline } from "./OrderTimeline";
 import { elapsedTime } from "./OrderContext";
 import { ConsoleShell } from "./ConsoleShell";
 import { PlatformOrderLedger, initialOrderFilters } from "./PlatformOrderLedger";
@@ -357,6 +358,7 @@ function PlatformReports({ session, merchant, page, selectMerchant, configure, t
         [t(order.account_id ? "Account ID" : "Channel ID"), order.channel_id ?? order.account_id ?? "—"], [t("Created"), dateTime(order.created_at)],
         ...(orderPage && order.updated_at ? [] : [[t("Updated"), order.updated_at ? dateTime(order.updated_at) : "—"] as [string, string]]),
       ]} />
+      {orderPage && !productionOperations && <OrderTimeline key={order.id} id={order.id} payout={page === "Payouts"} token={session.token} />}
       {order.checkout_needs_review && <p className="panel-note">{t("The payment code has expired. We are checking the original order.")}</p>}
       {productionOperations && <button className="secondary" type="button" onClick={() => { setEvidenceOrder(order.id); setOrder(undefined); }}>
         {locale === "zh-CN" ? "查看原单查证" : "View order evidence"}

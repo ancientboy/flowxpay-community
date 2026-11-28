@@ -340,3 +340,13 @@
   .site-rate-list tbody td:nth-child(3) { grid-area: direction; text-align: start; }
   .site-rate-list tbody td:nth-child(4) { grid-area: rate; }
 }
+
+.order-timeline { margin-block: 1rem; }
+.order-timeline h3 { margin: 0 0 .75rem; font-size: 1rem; }
+.order-timeline ol { margin: 0; padding-inline-start: .65rem; list-style: none; }
+.order-timeline li { position: relative; border-inline-start: 1px solid var(--border); padding: 0 0 .85rem 1rem; overflow-wrap: anywhere; }
+.order-timeline li::before { content: ""; position: absolute; inset-inline-start: -.23rem; top: .4rem; width: .4rem; height: .4rem; background: var(--muted); border-radius: 50%; }
+.order-timeline li:last-child { border-color: transparent; padding-bottom: 0; }
+.order-timeline li strong, .order-timeline li time, .order-timeline li small { display: block; }
+.order-timeline li time, .order-timeline li small, .order-timeline p { color: var(--muted); font-size: .85rem; }
+.order-timeline p { margin: .45rem 0 0; }

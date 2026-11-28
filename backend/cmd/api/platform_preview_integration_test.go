@@ -92,6 +92,28 @@ func TestPlatformPreviewSeparatesMerchantAndOperatorSessions(t *testing.T) {
 		recipient_type,amount_minor,currency,status,created_by,channel_reference)
 		VALUES($1,'M10028','SAME-REF','platform-payout','default_M10028_mock_pix','platform-payout-fixture',
 		 'pix',170,'BRL','draft','control-admin','platform-payout-channel-ref')`, payoutID)
+	const trace = "/sandbox/ops/order-timeline/"
+	f.call(1, "GET", trace+"collection/"+oldID, f.admin, "", "").expect(t, http.StatusUnauthorized)
+	f.call(1, "GET", trace+"payout/"+oldID, token, "", "").expect(t, http.StatusNotFound)
+	f.call(1, "POST", trace+"payout/"+payoutID, token, "", "{}").expect(t, http.StatusMethodNotAllowed)
+	payoutTrace := f.call(1, "GET", trace+"payout/"+payoutID, token, "", "").object(t, 200)
+	if payoutTrace["account_id"] != "default_M10028_mock_pix" || payoutTrace["submitted_at"] != nil || payoutTrace["reviewed_at"] != nil {
+		t.Fatalf("draft trace asserted an operation without evidence: %v", payoutTrace)
+	}
+	f.exec(t, `INSERT INTO collection_inbox(account_id,event_id,merchant_id,payment_id,subject_id,body_hash,outcome)
+		VALUES ('trace','original','M10028',$1,$1,'hash','applied'), ('trace','refund','M10028',$1,'refund-child','hash','applied'),
+		('trace','other','M20029',$2,$2,'hash','ignored')`, oldID, newID)
+	f.exec(t, `INSERT INTO collection_outbox(id,merchant_id,payment_id,subject_id,payload,destination,state,attempts)
+		VALUES ('notice-original','M10028',$1,$1,'{}','private-url','delivered',1)`, oldID)
+	result := f.call(1, "GET", trace+"collection/"+oldID, token, "", "").object(t, 200)
+	callbacks, notices := result["callbacks"].([]any), result["notifications"].([]any)
+	if result["account_id"] != nil || len(callbacks) != 1 || callbacks[0].(map[string]any)["id"] != "original" || len(notices) != 1 {
+		t.Fatalf("trace mixed source records: %v", result)
+	}
+	notice := notices[0].(map[string]any)
+	if notice["state"] != "delivered" || notice["delivered_at"] != nil || notice["destination"] != nil {
+		t.Fatalf("incorrect historical acknowledgement: %v", notice)
+	}
 	for _, reference := range []string{payoutID, "SAME-REF"} {
 		matches := f.call(1, "GET", dashboard+"?direction=payout&reference="+reference, token, "", "").
 			object(t, http.StatusOK)["payments"].([]any)

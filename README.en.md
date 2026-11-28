@@ -8,6 +8,8 @@ FlowXPay is an open-source, self-hosted platform for cross-border payment teams 
 
 The live demo opens the community platform and merchant workspaces with read-only sample data. The self-hosted sandbox runs the Go API and PostgreSQL so you can perform workspace operations and simulate payments.
 
+Open sample order `DEMO-1128-218` in the [payout demo](https://ancientboy.github.io/flowxpay-community/?workspace=operator&page=payouts&lang=en-US) to see the upstream callback, merchant notification creation and endpoint acknowledgement. In the self-hosted sandbox, collection and payout details use recorded order events and identify missing evidence.
+
 | Sandbox market | Currency | Simulated payment method |
 | --- | --- | --- |
 | Brazil | BRL | Pix QR code |

@@ -1,4 +1,5 @@
 import { ApiError } from "../api";
+import type { OrderTrace } from "../OrderTimeline";
 import fixtures from "./fixtures.json";
 
 const snapshots: Record<string, unknown> = fixtures;
@@ -26,6 +27,27 @@ export function readDemo<T>(path: string, init: RequestInit): T {
 
   const query = url.searchParams;
   const reference = query.get("reference");
+  if (endpoint.startsWith(ops + "/order-timeline/")) {
+    const [, , , , direction, id] = endpoint.split("/");
+    const payout = direction === "payout";
+    const dashboard = fixtures[payout ? "/sandbox/ops/dashboard?direction=payout" : "/sandbox/ops/dashboard"];
+    const order = dashboard.payments.find(row => row.id === id);
+    if (!order || (!payout && direction !== "collection")) throw new ApiError(404, "Order not found.");
+    const payment = fixtures["/sandbox/workspace/payments"].find(row => row.id === id);
+    const transfer = fixtures["/v1/payouts"].find(row => row.id === id);
+    const trace: OrderTrace = {
+      created_at: order.created_at, status: order.status, account_id: transfer?.account_id ?? payment?.route_snapshot?.account_id,
+      channel_id: payment?.route_snapshot?.platform_channel_id, submitted_at: "dispatched_at" in order ? order.dispatched_at : undefined,
+      reviewed_at: transfer?.reviewed_at, paid_at: payment?.paid_at, callbacks: [], notifications: [],
+    };
+    // A fixed sample illustrates the difference between upstream callbacks and merchant delivery.
+    if (id === "pout_demo_86024") {
+      trace.callbacks = [{ id: "demo-cb-86024", received_at: "2026-11-28T09:50:00Z", outcome: "applied" }];
+      trace.notifications = [{ id: "demo-notice-86024", created_at: "2026-11-28T09:50:00Z",
+        event_type: "payout.succeeded", state: "delivered", attempts: 2, delivered_at: "2026-11-28T09:50:08Z" }];
+    }
+    return trace as T;
+  }
   if (endpoint === ops + "/dashboard") {
     const filters = new URLSearchParams();
     for (const key of ["direction", "tasks", "merchant"]) {

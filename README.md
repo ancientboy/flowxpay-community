@@ -8,6 +8,8 @@ FlowXPay 是一套面向多国家和地区的开源海外四方支付系统，�
 
 在线演示直接打开社区版的运营后台和商户后台，供免登录查看示例数据。自部署沙盒运行 Go API 和 PostgreSQL，支持后台操作和模拟交易。
 
+在[代付订单演示](https://ancientboy.github.io/flowxpay-community/?workspace=operator&page=payouts&lang=zh-CN)打开示例单 `DEMO-1128-218`，可以分别看到上游回调、平台生成通知和商户端点返回成功的时间。自部署沙盒的代收与代付详情读取原单记录，历史缺失的时间显示为未记录。
+
 ## 社区版内置三个模拟市场
 
 | 市场 | 币种 | 沙盒支付方式 |

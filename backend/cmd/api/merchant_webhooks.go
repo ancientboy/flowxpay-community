@@ -109,7 +109,8 @@ func (s *server) deliverWebhook(ctx context.Context) error {
 		}
 	}
 	_, err = tx.ExecContext(ctx, `
-		UPDATE collection_outbox SET state=$2, attempts=$3, next_attempt_at=now()+interval '2 seconds'*
+		UPDATE collection_outbox SET state=$2, attempts=$3,
+			delivered_at=CASE WHEN $2='delivered' THEN clock_timestamp() ELSE delivered_at END, next_attempt_at=now()+interval '2 seconds'*
 			(1 << GREATEST($3,0)) WHERE id=$1`, id, state, attempts)
 	if err != nil {
 		return err

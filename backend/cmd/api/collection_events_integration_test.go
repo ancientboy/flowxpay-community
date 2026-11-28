@@ -319,6 +319,10 @@ func TestSandboxCollectionEventsAndRefunds(t *testing.T) {
 		}
 	}
 	assertWebhook("delivered", 2)
+	var ackRecorded bool
+	if err := db.QueryRow("SELECT delivered_at IS NOT NULL AND delivered_at >= created_at FROM collection_outbox WHERE id=$1", eventID).Scan(&ackRecorded); err != nil || !ackRecorded {
+		t.Fatalf("missing delivery acknowledgement time: %v", err)
+	}
 	first, second := <-webhookEvents, <-webhookEvents
 	if first != second || second.ID != eventID || second.Type != "payment.succeeded" {
 		t.Fatalf("webhook was changed during retry: %v %v", first, second)

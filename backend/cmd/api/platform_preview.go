@@ -143,6 +143,7 @@ func (s *server) registerPlatformPreview(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("GET /sandbox/ops/dashboard", p.authorize(s.platformDashboard))
+	mux.HandleFunc("GET /sandbox/ops/order-timeline/{direction}/{id}", p.authorize(s.orderTimeline))
 	s.registerPlatformOperations(mux)
 }
 

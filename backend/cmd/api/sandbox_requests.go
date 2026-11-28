@@ -130,14 +130,17 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 		if e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return 0, nil, e
 		}
-		e = tx.QueryRowContext(ctx, "select settle_available_minor from sandbox_request_balances where merchant_id=$1 and id=$2", m, q.Account).Scan(&available)
+		e = tx.QueryRowContext(ctx, "select settle_available_minor from sandbox_request_balances where merchant_id=$1 and id=$2 and currency=$3", m, q.Account, q.Currency).Scan(&available)
+		if errors.Is(e, sql.ErrNoRows) {
+			return reject(409, "no_eligible_balance")
+		}
 		if e != nil {
 			return 0, nil, e
 		}
 		if available < n {
 			return reject(409, "insufficient_eligible_balance")
 		}
-		_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor-$3 where merchant_id=$1 and account_id=$2", m, q.Account, n)
+		_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor-$3 where merchant_id=$1 and account_id=$2 and currency=$4", m, q.Account, n, q.Currency)
 		if e != nil {
 			return 0, nil, e
 		}
@@ -195,7 +198,7 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 			if phase == "paying" || phase == "confirmed" || phase == "cancelled" || len(strings.TrimSpace(q.Reason)) == 0 || len(q.Reason) > 300 {
 				return reject(409, "settlement_state_conflict")
 			}
-			_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor+$3 where merchant_id=$1 and account_id=$2 and $4", m, a, n, poolReserved)
+			_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor+$3 where merchant_id=$1 and account_id=$2 and $4 and currency=$5", m, a, n, poolReserved, c)
 			if e != nil {
 				return 0, nil, e
 			}

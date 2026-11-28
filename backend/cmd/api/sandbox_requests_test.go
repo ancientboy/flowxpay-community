@@ -19,6 +19,8 @@ func TestSandboxSettlementRequestLifecycle(t *testing.T) {
 	f.call(0, "POST", url, f.viewer, "", body).expect(t, 403)
 	token := f.call(0, "POST", "/sandbox/ops/merchants/M10028/api-keys", f.ops, "", `{"label":"settlement service","service":{"member_id":"control-operator","settlements":true}}`).object(t, 201)["secret"].(string)
 	const key = "88888888-0000-4000-8000-000000000101"
+	wrongCurrency := strings.Replace(body, `"currency":"USD"`, `"currency":"BRL"`, 1)
+	f.call(1, "POST", "/v1/service/settlements", token, key, wrongCurrency).expect(t, 409)
 	id := f.call(0, "POST", "/v1/service/settlements", token, key, body).object(t, 200)["result"]
 	if replay := f.call(1, "POST", "/v1/service/settlements", token, key, body).object(t, 200)["result"]; replay != id {
 		t.Fatal("duplicate settlement")

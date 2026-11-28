@@ -65,6 +65,13 @@ export const endpoints: Endpoint[] = [
     method: "get", path: "/collection-exceptions", uri: "/collection-exceptions", output: {
       data: [{ kind: "payment_confirmation_pending", payment_id: paymentID, subject_id: paymentID, at: "2026-01-01T12:05:00Z" }],
     } },
+  { id: "service-payout", title: ["Create a payout draft", "创建代付草稿"], note: ["Requires a payout grant. A workspace reviewer approves separately.", "需代付授权，草稿由工作台另行审核。"], method: "post", path: "/service/payouts", uri: "/service/payouts", idempotency: "demo-payout-1", body: {merchant_reference:"demo-pay-1", account_id:"default_M10028_mock_pix",recipient_id:"EXAMPLE",currency:"BRL",amount_minor:100},output:{id:"EXAMPLE",status:"draft"} },
+  { id: "service-payouts", title:["Find payout drafts","查找代付订单"],note:["Filter by exact reference.","按原单号精确匹配。"],method:"get",path:"/service/payouts",uri:"/service/payouts?reference=demo-pay-1",output:[] },
+  { id: "service-get-payout",title:["Read a payout","查询代付详情"],note:["Read the original platform order.","读取原平台订单。"],method:"get",path:"/service/payouts/{id}",uri:"/service/payouts/EXAMPLE",output:{id:"EXAMPLE",status:"draft"} },
+  { id: "service-settlement", title:["Submit a settlement request","提交结算申请"],note:["The request ID and idempotency key must match.","申请 UUID 须与幂等键一致。"],method:"post",path:"/service/settlements",uri:"/service/settlements",idempotency:"88888888-0000-4000-8000-000000000101", body:{action:"submit",request_id:"88888888-0000-4000-8000-000000000101",account_id:"default_M10028_mock_card",currency:"USD",source_minor:"100",destination_currency:"USD",network:"testnet",recipient:"demo-receiver"},output:{result:"EXAMPLE"} },
+  { id:"service-settlements", title:["Read settlement requests","查询结算申请"],note:["Use request_id to find the original submission.","使用 request_id 查回原申请。"],method:"get",path:"/service/settlements",uri:"/service/settlements",output:[] },
+  { id:"service-notices",title:["List webhook deliveries","查询通知投递"],note:["Filter by event ID or delivery state.","可按事件 ID 或投递状态筛选。"],method:"get",path:"/service/webhooks",uri:"/service/webhooks?state=failed",output:[] },
+  { id:"service-replay",title:["Replay a failed webhook","重投失败通知"],note:["Replay the original event after fixing its receiver.","修复接收端后重投原事件。"],method:"post",path:"/service/webhooks/{id}/replay",uri:"/service/webhooks/EXAMPLE/replay",body:{},idempotency:"demo-replay-1",output:{event_id:"EXAMPLE",state:"pending"} },
 ];
 
 export const languages = ["cURL", "Node.js", "Python"] as const;
@@ -127,6 +134,8 @@ export const errors: Record<string, { note: Text; code: string; message: string 
     code: "invalid_idempotency_key", message: "Supply one valid Idempotency-Key." },
   "401": { note: ["Check the API key and environment.", "检查 API 密钥及所用环境。"],
     code: "unauthorized", message: "A valid sandbox API key is required." },
+  "403": {note:["Check the key’s service grant and active operator.","核对密钥授权范围与绑定的操作员。"],code:"service_scope_required",message:"A scoped platform-issued API key is required."},
+  "422": {note:["Check the payout account, amount and recipient.","核对代付账户、金额和收款人。"],code:"ineligible_payout",message:"The payout account is ineligible."},
   "404": { note: ["Check the order ID, site or assigned payment capability.", "检查订单号、站点及可用支付能力。"],
     code: "payment_not_found", message: "Payment not found." },
   "409": { note: ["Check conflicting references, idempotency input or refundable balance.", "核对冲突的单号、幂等请求内容或可退金额。"],

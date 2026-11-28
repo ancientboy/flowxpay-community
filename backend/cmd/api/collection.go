@@ -42,15 +42,16 @@ func profileFor(provider string) (collectionProfile, bool) {
 }
 
 type collectionRoute struct {
-	Version     string     `json:"capability_version"`
-	SiteID      string     `json:"site_id"`
-	AccountID   string     `json:"account_id"`
-	ChannelID   string     `json:"platform_channel_id,omitempty"`
-	ChangeID    string     `json:"route_change_id,omitempty"`
-	Provider    string     `json:"provider"`
-	Environment string     `json:"environment"`
-	LimitsRPS   int        `json:"requests_per_second"`
-	Capability  capability `json:"capability"`
+	PrimaryAccount string     `json:"fallback_from,omitempty"`
+	Version        string     `json:"capability_version"`
+	SiteID         string     `json:"site_id"`
+	AccountID      string     `json:"account_id"`
+	ChannelID      string     `json:"platform_channel_id,omitempty"`
+	ChangeID       string     `json:"route_change_id,omitempty"`
+	Provider       string     `json:"provider"`
+	Environment    string     `json:"environment"`
+	LimitsRPS      int        `json:"requests_per_second"`
+	Capability     capability `json:"capability"`
 }
 
 type accountCapability struct {
@@ -79,7 +80,7 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 			ON a.merchant_id=site.merchant_id AND a.site_id=site.id AND a.environment='sandbox'
 		LEFT JOIN sandbox_platform_channels c ON c.id=a.platform_channel_id
 		LEFT JOIN collection_route_changes r ON r.merchant_id=a.merchant_id AND r.site_id=a.site_id
-			AND r.account_id=a.id AND r.approved_at IS NOT NULL AND r.superseded_at IS NULL
+			AND `+effectiveRouteAccount+`=a.id AND r.approved_at IS NOT NULL AND r.superseded_at IS NULL
 		WHERE site.merchant_id=$1 ORDER BY site.is_default DESC, site.name, site.id, a.id`, merchant.ID)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "payment_store_unavailable", "Unable to read payment capabilities.")
@@ -132,8 +133,14 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 	if len(sites) > 0 && sites[0].Default {
 		options = sites[0].Payments
 	}
+	permissions, err := s.servicePermissions(r, merchant.ID)
+	if err != nil {
+		memberStorageError(w)
+		return
+	}
 	respond(w, http.StatusOK, map[string]any{
-		"environment": "sandbox", "capability_version": capabilityVersion,
+		"service_permissions": permissions,
+		"environment":         "sandbox", "capability_version": capabilityVersion,
 		"merchant": map[string]string{"id": merchant.ID, "name": merchant.Name},
 		"payments": options, "sites": sites,
 		"request_signing_required": len(s.requestKeys[merchant.ID]) != 0,
@@ -157,6 +164,9 @@ var (
 )
 
 // Keep the configured route authoritative, including when its account is disabled.
+// Shared by capability discovery, the workspace and order reservation.
+const effectiveRouteAccount = `CASE WHEN r.backup_account_id IS NOT NULL AND r.primary_unavailable_until>statement_timestamp()
+	THEN r.backup_account_id ELSE r.account_id END`
 const currentCollectionRoute = `approved_at IS NOT NULL AND superseded_at IS NULL`
 const collectionAccountEligibility = `environment='sandbox' AND enabled
     AND provider=ANY(%s) AND ((%s='' AND NOT routing_standby) OR id=%s)`
@@ -186,12 +196,15 @@ func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, r
 	// The site lock orders approval commits and payment reservations across API instances.
 	var accountID string
 	err = tx.QueryRowContext(ctx, `
-		SELECT id, account_id FROM collection_route_changes
+		SELECT id, `+effectiveRouteAccount+`, account_id FROM collection_route_changes r
 		WHERE merchant_id=$1 AND site_id=$2 AND market=$3 AND currency=$4 AND method=$5
 		  AND `+currentCollectionRoute,
-		merchantID, route.SiteID, request.Market, request.Currency, request.Method).Scan(&route.ChangeID, &accountID)
+		merchantID, route.SiteID, request.Market, request.Currency, request.Method).Scan(&route.ChangeID, &accountID, &route.PrimaryAccount)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return route, err
+	}
+	if route.PrimaryAccount == accountID {
+		route.PrimaryAccount = ""
 	}
 	var channel sql.NullString
 	err = tx.QueryRowContext(ctx, `
@@ -300,6 +313,15 @@ func (s *server) dispatchCollection(ctx context.Context, p payment, route collec
 	current, storeErr := readPayment(tx.QueryRowContext(write, "SELECT "+paymentColumns+" FROM payments WHERE id=$1 FOR NO KEY UPDATE", p.ID))
 	if storeErr != nil {
 		return p, storeErr
+	}
+	// An unknown submission remains pinned. Only later reservations on this
+	// explicitly configured route can use its backup during the cooldown.
+	if err != nil && !errors.Is(err, errChannelRejected) && !errors.Is(err, errChannelRateLimited) && route.ChangeID != "" && route.PrimaryAccount == "" {
+		_, storeErr = tx.ExecContext(write, `UPDATE collection_route_changes SET primary_unavailable_until=clock_timestamp()+interval '60 seconds'
+			WHERE id=$1 AND account_id=$2 AND backup_account_id IS NOT NULL AND superseded_at IS NULL`, route.ChangeID, route.AccountID)
+		if storeErr != nil {
+			return p, storeErr
+		}
 	}
 	if current.Status == "pending_confirmation" && current.FailureCode.String == "channel_confirmation_pending" {
 		current, storeErr = s.applyCollectionResult(write, tx, current, route, result, err)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,7 +17,17 @@ func TestSandboxSettlementRequestLifecycle(t *testing.T) {
 	f.exec(t, `insert into sandbox_settlement_batches(merchant_id,account_id,currency,id,statement_date,settlement_status,withdrawal_status,withdrawal_reference,body_hash,imported_by,row_count,gross_minor,fee_minor,net_minor) values('M10028','default_M10028_mock_card','USD','request-day',(now() AT TIME ZONE 'UTC')::date,'settled','not_reported','','x','control-admin',1,101,1,100)`)
 	f.exec(t, `insert into sandbox_settlement_entries(merchant_id,account_id,currency,batch_id,id,kind,channel_reference,gross_minor,fee_minor,net_minor,order_id,order_status,expected_gross_minor,match_status)values('M10028','default_M10028_mock_card','USD','request-day','request-line','collection','reference',101,1,100,'req-credit','succeeded',101,'matched')`)
 	f.call(0, "POST", url, f.viewer, "", body).expect(t, 403)
-	id := f.call(0, "POST", url, f.admin, "", body).object(t, 200)["result"]
+	token := f.call(0, "POST", "/sandbox/ops/merchants/M10028/api-keys", f.ops, "", `{"label":"settlement service","service":{"member_id":"control-operator","settlements":true}}`).object(t, 201)["secret"].(string)
+	const key = "88888888-0000-4000-8000-000000000101"
+	id := f.call(0, "POST", "/v1/service/settlements", token, key, body).object(t, 200)["result"]
+	if replay := f.call(1, "POST", "/v1/service/settlements", token, key, body).object(t, 200)["result"]; replay != id {
+		t.Fatal("duplicate settlement")
+	}
+	response := f.call(0, "GET", "/v1/service/settlements?request_id="+key, token, "", "")
+	response.expect(t, 200)
+	if !strings.Contains(response.body, id.(string)) {
+		t.Fatal("original settlement not found")
+	}
 	f.call(0, "POST", url, f.admin, "", body).expect(t, 200)
 	step := func(path, token, action, extra string, want int) {
 		f.call(0, "POST", path, token, "", fmt.Sprintf(`{"action":%q,"merchant_id":"M10028","batch_id":%q%s}`, action, id, extra)).expect(t, want)

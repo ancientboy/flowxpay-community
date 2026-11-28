@@ -42,14 +42,14 @@ func (s *server) registerSandboxRequests(mux *http.ServeMux) {
 			perm = manageSettlement
 		}
 		mux.HandleFunc(method+" /sandbox/workspace/settlement-requests", s.authorizeMember(perm, func(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
-			return sandboxRequests(w, r, tx, m.ID, m.MerchantID, true)
+			return sandboxRequests(w, r, tx, m.ID, m.MerchantID, true, false)
 		}))
 		mux.HandleFunc(method+" /sandbox/ops/settlement-requests", s.platformOperation(write, false, func(w http.ResponseWriter, r *http.Request, tx *sql.Tx, a, _ string) (int, any, error) {
-			return sandboxRequests(w, r, tx, a, r.URL.Query().Get("merchant_id"), false)
+			return sandboxRequests(w, r, tx, a, r.URL.Query().Get("merchant_id"), false, false)
 		}))
 	}
 }
-func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, m string, member bool) (int, any, error) {
+func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, m string, member, service bool) (int, any, error) {
 	ctx := r.Context()
 	reject := func(n int, code string) (int, any, error) {
 		fail(w, n, code, strings.ReplaceAll(code, "_", " "))
@@ -61,11 +61,15 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 		if r.URL.Query().Get("part") == "accounts" {
 			err = tx.QueryRowContext(ctx, `select coalesce(jsonb_agg(jsonb_build_object('id',id,'currency',currency,'scale',scale,'settle_available_minor',settle_available_minor::text,'settlement_held_minor',settlement_held_minor::text) order by id),'[]') from sandbox_request_balances where merchant_id=$1`, m).Scan(&raw)
 		} else {
+			filter := r.URL.Query().Get("request_id")
+			if filter != "" && !srID.MatchString(filter) {
+				return reject(400, "invalid_request_id")
+			}
 			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 			if page < 0 || page > 100000 {
 				return reject(400, "invalid_page")
 			}
-			err = tx.QueryRowContext(ctx, `select coalesce(jsonb_agg(to_jsonb(x) order by created_at desc,id),'[]') from(select id,merchant_id,account_id,currency,2 source_scale,source_minor::text,requested_currency,network,recipient,phase,trim_scale(rate)::text rate,trim_scale(amount)::text amount,cancel_reason,transfer_reference,paid_on,created_at from sandbox_settlement_requests where ($1='' or merchant_id=$1) order by created_at desc,id limit 100 offset $2)x`, m, page*100).Scan(&raw)
+			err = tx.QueryRowContext(ctx, `select coalesce(jsonb_agg(to_jsonb(x) order by created_at desc,id),'[]') from(select id,merchant_id,account_id,currency,2 source_scale,source_minor::text,requested_currency,network,recipient,phase,trim_scale(rate)::text rate,trim_scale(amount)::text amount,cancel_reason,transfer_reference,paid_on,created_at from sandbox_settlement_requests where ($1='' or merchant_id=$1) and ($3='' or request_key::text=lower($3)) order by created_at desc,id limit 100 offset $2)x`, m, page*100, filter).Scan(&raw)
 		}
 		return 200, raw, err
 	}
@@ -74,6 +78,14 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 	dec.DisallowUnknownFields()
 	if dec.Decode(&q) != nil {
 		return reject(400, "invalid_request")
+	}
+	if service {
+		if q.Action != "submit" {
+			return reject(403, "submit_only")
+		}
+		if singleRequestHeader(r, "Idempotency-Key") != q.Key {
+			return reject(400, "idempotency_key_mismatch")
+		}
 	}
 	if !member && q.Merchant == "" {
 		return reject(400, "invalid_merchant")

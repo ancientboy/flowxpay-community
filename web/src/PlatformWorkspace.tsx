@@ -1,3 +1,4 @@
+import { SandboxExceptions } from "./SandboxExceptions";
 import { OrderTimeline } from "./OrderTimeline";
 import { elapsedTime } from "./OrderContext";
 import { ConsoleShell } from "./ConsoleShell";
@@ -261,6 +262,7 @@ function PlatformReports({ session, merchant, page, selectMerchant, configure, t
         </div>
       </div>
     </section>}
+    {page === "Overview" && !productionOperations && <SandboxExceptions key={merchant} token={session.token} merchant={merchant} openOrder={openOrders} />}
     {page === "Overview" && productionOperations && <OrderRiskOverview token={session.token}
       openPending={currency => openOrders({direction:"payout", currency, pending:true})}
       openConflict={(direction, reference) => openOrders({direction, reference})}

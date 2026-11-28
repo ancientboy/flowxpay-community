@@ -54,7 +54,30 @@ curl -sS -X POST "${FLOWXPAY_BASE_URL}/v1/payments" \
 | `429` | 按响应中的 `Retry-After` 等待，重试保留原幂等键 |
 | `503` 或网络超时 | 查原单，确认需要重试时沿用原幂等键 |
 
-代付当前通过商户后台成员权限创建、审批和查询沙盒草稿。`/v1/payouts` 需要工作台成员会话，商户 API Key 无法调用。结算和对账目前通过沙盒后台查看。商户服务端代付、结算 API 与真实资金操作尚未开放。
+工作台成员继续使用 `/v1/payouts`。商户服务端使用下表的独立沙盒接口，审批仍在工作台完成。
+
+### 商户服务端接口
+
+运营在后台签发密钥时，可绑定该商户的有效操作员，分别勾选代付草稿、结算申请、通知查询与重投。运营接口为 `POST /sandbox/ops/merchants/{merchant}/api-keys`，示例请求如下。
+
+```json
+{"label":"erp-sandbox","service":{"member_id":"已有操作员ID","payouts":true,"settlements":true,"webhooks":true}}
+```
+
+这些权限叠加在普通沙盒密钥上。存量密钥默认没有这三项权限。每次调用都会核查当前密钥、成员状态和授权范围；用 `GET /v1/capabilities` 的 `service_permissions` 查询当前密钥实际权限。
+
+| 服务端接口 | 用途 |
+| --- | --- |
+| `POST /v1/service/payouts` | 使用已分配的代付账户、已有收款人、币种、最小单位金额、商户单号及幂等键创建草稿。由另一个有权限的成员在后台审核。 |
+| `GET /v1/service/payouts`、`GET /v1/service/payouts/{id}` | 按完整 `reference` 检索，或按平台单号查回原单。 |
+| `POST /v1/service/settlements` | 从可结算沙盒余额发起申请。`action` 填 `submit`，`request_id` 与 `Idempotency-Key` 使用相同 UUID。沿用原报价、审批和凭证流程。 |
+| `GET /v1/service/settlements` | 按 `request_id` 查回原申请，按 `page` 翻页，或用 `part=accounts` 查可结算余额。 |
+| `GET /v1/service/webhooks` | 查最近 100 条投递记录，可按 `id` 或 `state` 筛选。 |
+| `POST /v1/service/webhooks/{id}/replay` | 发送 `{}` 与幂等键。失败或原来未配置接收端的通知可重新入队；相同幂等键查回同一次重投。 |
+
+沙盒终态事件包括 `payment.succeeded/failed`、`refund.succeeded/failed`、`payout.succeeded/failed/rejected`，斜线后的每个状态代表一种独立事件。每个投递周期最多尝试五次 HTTP 请求。先修复本机接收端，再重投原事件；保留事件号、原始正文及累计尝试次数。收到 202 表示已入队，最终签收以投递记录为准。
+
+[Python SDK](../sdk/flowxpay.py) · [Node.js SDK](../sdk/flowxpay.mjs) · [调用与签名示例](../sdk/README.md)。超时后用原幂等键和原请求体重试。开通逐笔签名的商户，服务端 POST 同样需要 Ed25519 签名。本版使用模拟资金。
 
 ## 3. 验证 FlowXPay Webhook
 
@@ -79,7 +102,7 @@ curl -sS -X POST "${FLOWXPAY_BASE_URL}/v1/payments" \
 
 ## 4. 为沙盒商户启用逐笔请求签名
 
-运营通过沙盒服务环境变量 `FLOWXPAY_SANDBOX_REQUEST_PUBLIC_KEYS` 按商户 ID 登记公钥，格式为 `{"M10028":{"key-2026":"<32 字节原始 Ed25519 公钥的无填充 Base64URL>"}}`。允许同一商户在迁移时同时登记不同公钥及 ID。私钥只在商户服务端保存。登记后，该商户的创建代收与退款接口要求 Bearer 认证和签名。读取类接口继续使用 Bearer 认证。沙盒代付目前仍走工作台成员会话。
+运营通过沙盒服务环境变量 `FLOWXPAY_SANDBOX_REQUEST_PUBLIC_KEYS` 按商户 ID 登记公钥，格式为 `{"M10028":{"key-2026":"<32 字节原始 Ed25519 公钥的无填充 Base64URL>"}}`。允许同一商户在迁移时同时登记不同公钥及 ID。私钥只在商户服务端保存。登记后，该商户的创建代收、退款及服务端 POST 接口要求 Bearer 认证和签名。读取类接口继续使用 Bearer 认证。工作台会话和服务端授权密钥分别使用各自的代付入口。
 
 始终发送单个 `Content-Type: application/json`，签名使用以下 11 行的 UTF-8 文本，每行用 LF 分隔，末尾没有额外换行。
 

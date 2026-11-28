@@ -35,7 +35,7 @@ func readEffectiveCollectionRoutes(ctx context.Context, tx *sql.Tx, merchant str
 		CROSS JOIN LATERAL (
 			SELECT id, platform_channel_id FROM sandbox_channel_accounts
 			WHERE merchant_id=s.merchant_id AND site_id=s.id
-			AND `+collectionAccountFilter("p.providers", "COALESCE(r.account_id,'')")+`
+			AND `+collectionAccountFilter("p.providers", "COALESCE("+effectiveRouteAccount+",'')")+`
 			ORDER BY array_position(p.providers,provider), id LIMIT 1
 		) target
 		LEFT JOIN sandbox_platform_channels c ON c.id=target.platform_channel_id

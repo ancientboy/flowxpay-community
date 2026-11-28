@@ -6,13 +6,14 @@ import { endpoints, errors, eventSample, json, languages, merchantContract, requ
   type SampleLanguage, type Text } from "./merchantDocsContent";
 
 type Schema = {
-  $ref?: string; type?: string; description?: string; properties?: Record<string, Schema | undefined>; required?: string[];
+  $ref?: string; type?: string | (string | null)[]; description?: string; properties?: Record<string, Schema | undefined>; required?: string[];
   allOf?: Schema[]; anyOf?: Schema[]; oneOf?: Schema[]; items?: Schema; const?: string; enum?: (string | number)[]; pattern?: string; minimum?: number; maximum?: number;
 };
 type Parameter = { name: string; in: string; required?: boolean; description?: string; schema: Schema };
 type Reply = { $ref?: string; description?: string; content?: { "application/json": { schema: Schema } } };
-type Operation = { parameters?: Parameter[]; requestBody?: Reply; responses: Record<string, Reply> };
-type Route = { parameters?: Parameter[]; get?: Operation; post?: Operation };
+type ParamRef = Parameter | { $ref: string };
+type Operation = { parameters?: ParamRef[]; requestBody?: Reply; responses: Record<string, Reply> };
+type Route = { parameters?: ParamRef[]; get?: Operation; post?: Operation };
 const schemas: Record<string, Schema> = merchantContract.components.schemas;
 const choose = (value: Text, zh: boolean) => value[zh ? 1 : 0];
 
@@ -39,12 +40,12 @@ const intro: Text = [
   "在服务端通过 Authorization: Bearer 请求头传入沙盒密钥。将 FLOWXPAY_BASE_URL 设为沙盒 API 根地址，不含 /v1。示例中的密钥及编号均为占位值。",
 ];
 const coverage: Text = [
-  "This reference covers the sandbox merchant API. Payouts and settlements are available in the workspace.",
-  "本页适用于沙盒商户 API。代付和结算请通过商户后台操作。",
+  "Scoped sandbox keys can submit payout drafts, request settlement and replay failed notifications. Approvals remain in the workspace.",
+  "获授权的沙盒密钥可创建代付草稿、提交结算申请和重投失败通知。审批在工作台完成。",
 ];
 const signing: Text = [
-  "Sandbox writes use a Bearer key and idempotency. For merchants enrolled in sandbox request signing, payment creation and refunds also require an Ed25519 signature. Webhooks use a separate HMAC key.",
-  "沙盒写操作使用 Bearer 密钥和幂等键。已开通沙盒逐笔签名的商户，创建代收和退款还须提交 Ed25519 签名。Webhook 使用独立的 HMAC 密钥。",
+  "Sandbox writes use a Bearer key and idempotency. For merchants enrolled in sandbox request signing, all merchant POST requests also require an Ed25519 signature. Webhooks use a separate HMAC key.",
+  "沙盒写操作使用 Bearer 密钥和幂等键。已开通沙盒逐笔签名的商户，所有商户 API 的 POST 请求还须提交 Ed25519 签名。Webhook 使用独立的 HMAC 密钥。",
 ];
 const sandboxSignature: Text = [
   "Keep the private key on your server. Sandbox operators register its public key and key ID. Send application/json with the original bytes. The request timestamp is UTC Unix seconds and must be within 300 seconds. The nonce and signature are unpadded Base64URL; use a fresh random nonce and timestamp on retries, with the same payload and original idempotency key.",
@@ -84,11 +85,12 @@ function detail(endpoint: typeof endpoints[number]) {
   const route: Route = merchantContract.paths[endpoint.path];
   const call = route[endpoint.method]!;
   const parameters: Parameter[] = [
-    ...(route.parameters ?? []), ...(call.parameters ?? []),
+    ...[...(route.parameters ?? []), ...(call.parameters ?? [])].map(p => "$ref" in p ? (merchantContract.components.parameters as Record<string, Parameter>)[p.$ref.split("/").at(-1)!] : p),
     ...(endpoint.body ? [{ name: "Content-Type", in: "header", required: true, schema: { type: "string" } }] : []),
     ...bodyRows(call.requestBody?.content?.["application/json"].schema),
   ];
-  const success = call.responses["201"] ?? call.responses["200"];
+  const reply = call.responses["201"] ?? call.responses["202"] ?? call.responses["200"];
+  const success = reply.$ref ? (merchantContract.components.responses as Record<string, Reply>)[reply.$ref.split("/").at(-1)!] : reply;
   return { parameters, responses: call.responses, responseFields: bodyRows(success.content?.["application/json"].schema, "response") };
 }
 

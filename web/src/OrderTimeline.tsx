@@ -3,7 +3,7 @@ import { LoadState, useWorkspaceData } from "./WorkspaceInventoryUI";
 import { platformAPI } from "./platformEnvironment";
 
 export interface OrderTrace {
-  created_at: string; status: string; account_id?: string; channel_id?: string; route_change_id?: string;
+  created_at: string; status: string; account_id?: string; channel_id?: string; route_change_id?: string; fallback_from?: string;
   reviewed_at?: string; submitted_at?: string; paid_at?: string;
   callbacks: { id: string; received_at: string; outcome: string; replay_conflict_at?: string }[];
   notifications: { id: string; created_at: string; event_type?: string; state: string; attempts: number; delivered_at?: string }[];
@@ -31,7 +31,7 @@ export function OrderTimeline({ id, payout, token }: { id: string; payout: boole
       }
       add("created", trace.created_at, l("平台创建订单", "Order created"));
       if (trace.account_id || trace.channel_id) {
-        const fields = [trace.channel_id, trace.account_id, trace.route_change_id && l("路由变更单 ", "Route change ") + trace.route_change_id];
+        const fields = [trace.fallback_from && l("主通道暂时不可用：", "Primary temporarily unavailable: ") + trace.fallback_from, trace.channel_id, trace.account_id, trace.route_change_id && l("路由变更单 ", "Route change ") + trace.route_change_id];
         add("route", trace.created_at, l("原单通道记录", "Original route recorded"), fields.filter(Boolean).join(" · "));
       }
       add("review", trace.reviewed_at, l("人工审核已记录", "Manual review recorded"));

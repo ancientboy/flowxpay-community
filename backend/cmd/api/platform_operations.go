@@ -15,6 +15,7 @@ type platformHandler func(http.ResponseWriter, *http.Request, *sql.Tx, string, s
 
 func (s *server) registerPlatformOperations(mux *http.ServeMux) {
 	s.registerSandboxRequests(mux)
+	mux.HandleFunc("GET /sandbox/ops/order-exceptions", s.platformOperation(false, false, opsExceptions))
 	mux.HandleFunc("GET /sandbox/ops/merchants", s.platformOperation(false, false, listPlatformMerchants))
 	mux.HandleFunc("POST /sandbox/ops/merchants", s.platformOperation(true, false, onboardPlatformMerchant))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/admin-invitation", s.platformOperation(true, true, reissuePlatformAdminInvitation))

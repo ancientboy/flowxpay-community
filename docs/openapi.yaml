@@ -27,6 +27,12 @@ paths:
                 properties:
                   environment: { const: sandbox }
                   capability_version: { const: sandbox-collections-v1 }
+                  service_permissions:
+                    type: object
+                    properties:
+                      payouts: {type: boolean}
+                      settlements: {type: boolean}
+                      webhooks: {type: boolean}
                   request_signing_required: { type: boolean, description: Whether payment creation and refunds require Ed25519 request signatures. }
                   merchant:
                     type: object
@@ -315,6 +321,357 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /service/payouts:
+    get:
+      operationId: serviceListPayouts
+      summary: List up to 100 recent workspace payouts or search by full order number
+      parameters:
+      - name: reference
+        in: query
+        description: Case-sensitive exact match against either the platform payout ID or the merchant reference. If
+          both filters are supplied, both must match.
+        schema:
+          $ref: '#/components/schemas/Reference'
+      - name: merchant_reference
+        in: query
+        description: Case-sensitive exact match against the merchant reference.
+        schema:
+          $ref: '#/components/schemas/Reference'
+      responses:
+        '200':
+          description: Workspace payouts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payout'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      description: Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate
+        workspace session.
+    post:
+      operationId: serviceCreatePayoutDraft
+      summary: Create a draft as an operator or admin without reserving funds
+      parameters:
+      - $ref: '#/components/parameters/PayoutIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PayoutRequest'
+              unevaluatedProperties: false
+      responses:
+        '200':
+          $ref: '#/components/responses/Payout'
+        '201':
+          $ref: '#/components/responses/Payout'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          description: Account, recipient type, currency or amount is ineligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      description: Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate
+        workspace session.
+  /service/payouts/{id}:
+    parameters:
+    - $ref: '#/components/parameters/PayoutID'
+    get:
+      operationId: serviceGetPayout
+      summary: Read the current payout and review state
+      responses:
+        '200':
+          $ref: '#/components/responses/Payout'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      description: Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate
+        workspace session.
+  /service/settlements:
+    get:
+      operationId: serviceListSettlements
+      summary: List merchant settlement requests or eligible account balances
+      responses:
+        '200':
+          description: Requests by default; part=accounts returns balances.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      merchant_id:
+                        type: string
+                      account_id:
+                        type: string
+                      phase:
+                        type: string
+                      source_minor:
+                        type: string
+                      currency:
+                        type: string
+                      requested_currency:
+                        type: string
+                      network:
+                        type: string
+                      recipient:
+                        type: string
+                      created_at:
+                        type: string
+                    required:
+                    - id
+                    - phase
+                    - source_minor
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      currency:
+                        type: string
+                      settle_available_minor:
+                        type: string
+                      settlement_held_minor:
+                        type: string
+                    required:
+                    - id
+                    - currency
+                    - settle_available_minor
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: query
+        name: request_id
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: part
+        required: false
+        schema:
+          type: string
+    post:
+      operationId: serviceSubmitSettlement
+      summary: Reserve an eligible sandbox balance and submit a settlement request
+      responses:
+        '200':
+          description: Original or new request ID
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                required:
+                - result
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/PayoutIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  const: submit
+                account_id:
+                  type: string
+                currency:
+                  type: string
+                source_minor:
+                  type: string
+                destination_currency:
+                  type: string
+                network:
+                  type: string
+                recipient:
+                  type: string
+                request_id:
+                  type: string
+                  format: uuid
+                  description: Must equal Idempotency-Key.
+              required:
+              - action
+              - account_id
+              - currency
+              - source_minor
+              - destination_currency
+              - network
+              - recipient
+              - request_id
+  /service/webhooks:
+    get:
+      operationId: serviceListWebhooks
+      summary: Read up to 100 recent merchant delivery records
+      responses:
+        '200':
+          description: Delivery metadata
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    subject_id:
+                      type: string
+                    state:
+                      type: string
+                    created_at:
+                      type: string
+                    attempts:
+                      type: integer
+                    delivered_at:
+                      type:
+                      - string
+                      - 'null'
+                    payment_id:
+                      type:
+                      - string
+                      - 'null'
+                    payout_id:
+                      type:
+                      - string
+                      - 'null'
+                  required:
+                  - id
+                  - subject_id
+                  - state
+                  - created_at
+                  - attempts
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: query
+        name: id
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: state
+        required: false
+        schema:
+          type: string
+  /service/webhooks/{id}/replay:
+    post:
+      operationId: serviceReplayWebhook
+      summary: Queue one failed or previously unconfigured event
+      responses:
+        '200':
+          description: Idempotent replay request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event_id:
+                    type: string
+                  state:
+                    type: string
+                required:
+                - event_id
+                - state
+        '202':
+          description: Queued original event
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event_id:
+                    type: string
+                  state:
+                    type: string
+                required:
+                - event_id
+                - state
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PayoutIdempotencyKey'
   /payouts:
     get:
       operationId: listPayouts
@@ -630,6 +987,35 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /sandbox/ops/order-exceptions:
+    servers: [{ url: / }]
+    get:
+      operationId: listOpsOrderExceptions
+      summary: Up to 100 oldest outstanding order, notification and statement exceptions
+      security: [{ PlatformSession: [] }]
+      parameters:
+        - {name: merchant, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Oldest first; amount is in minor units and refers to the original order or statement line.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [kind, merchant_id, direction, reference, at, detail]
+                  properties:
+                    kind: {enum: [pending, notification, statement]}
+                    merchant_id: {type: string}
+                    reference: {type: string}
+                    order_id: {type: [string, 'null']}
+                    direction: {type: string}
+                    currency: {type: string}
+                    amount: {type: string}
+                    at: {type: string, format: date-time}
+                    detail: {type: string}
+        '401': { $ref: '#/components/responses/Error' }
   /sandbox/ops/dashboard:
     servers: [{ url: / }]
     get:
@@ -1135,7 +1521,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/WorkspaceAPIKeyRequest' }
+            schema: { $ref: '#/components/schemas/PlatformKeyIssue' }
       responses:
         '201':
           description: Result committed with audit
@@ -2668,6 +3054,22 @@ components:
                   next_action_type: { enum: [redirect, display_qr, unsupported] }
     MockProvider:
       enum: [mock_card, mock_pix, mock_in_redirect, mock_in_qr, mock_in_unknown]
+    PlatformKeyIssue:
+      type: object
+      required: [label]
+      additionalProperties: false
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
+        service:
+          type: object
+          description: Bind an active operator and enable at least one service permission.
+          required: [member_id]
+          additionalProperties: false
+          properties:
+            member_id: { type: string }
+            payouts: { type: boolean }
+            settlements: { type: boolean }
+            webhooks: { type: boolean }
     WorkspaceAPIKeyRequest:
       type: object
       additionalProperties: false
@@ -2701,6 +3103,7 @@ components:
       properties:
         site_id: { $ref: '#/components/schemas/Reference' }
         account_id: { $ref: '#/components/schemas/Reference' }
+        backup_account_id: { $ref: "#/components/schemas/Reference" }
         activate: { type: boolean, default: false }
     CollectionRouteChange:
       allOf:
@@ -2711,6 +3114,7 @@ components:
             id: { $ref: '#/components/schemas/Reference' }
             site_id: { $ref: '#/components/schemas/Reference' }
             account_id: { $ref: '#/components/schemas/Reference' }
+            backup_account_id: { $ref: "#/components/schemas/Reference" }
             submitted_at: { type: string, format: date-time }
             submitted_by: { type: string }
             approved_at: { type: string, format: date-time }
@@ -2990,6 +3394,7 @@ components:
       type: object
       required: [capability_version, environment, site_id, account_id, provider, requests_per_second, capability]
       properties:
+        fallback_from: {type: string, description: Original primary account during a configured transport-failure cooldown.}
         platform_channel_id: { $ref: '#/components/schemas/Reference' }
         capability_version: { type: string }
         environment: { const: sandbox }

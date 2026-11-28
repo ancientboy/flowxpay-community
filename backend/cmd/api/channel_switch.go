@@ -171,7 +171,7 @@ func confirmCollectionSwitch(w http.ResponseWriter, r *http.Request, tx *sql.Tx,
 		}
 		account = result.(channelAccount).ID
 	}
-	status, route, err := savePlatformRoute(w, r, tx, actor, merchant, site, account, target.capability, true)
+	status, route, err := savePlatformRoute(w, r, tx, actor, merchant, site, account, target.capability, true, "")
 	if err != nil || status != http.StatusCreated {
 		return status, route, err
 	}

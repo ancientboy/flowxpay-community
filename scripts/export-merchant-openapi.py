@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PATHS = (
     "/capabilities", "/payments", "/payments/{id}", "/payments/{id}/refunds",
     "/refunds/{id}", "/collection-exceptions",
+    "/service/payouts", "/service/payouts/{id}", "/service/settlements", "/service/webhooks", "/service/webhooks/{id}/replay",
 )
 OUTPUT = ROOT / "web/src/merchant-openapi.json"
 

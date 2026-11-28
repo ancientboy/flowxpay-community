@@ -97,6 +97,20 @@
                     "capability_version": {
                       "const": "sandbox-collections-v1"
                     },
+                    "service_permissions": {
+                      "type": "object",
+                      "properties": {
+                        "payouts": {
+                          "type": "boolean"
+                        },
+                        "settlements": {
+                          "type": "boolean"
+                        },
+                        "webhooks": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
                     "request_signing_required": {
                       "type": "boolean",
                       "description": "Whether payment creation and refunds require Ed25519 request signatures."
@@ -668,6 +682,550 @@
           }
         }
       }
+    },
+    "/service/payouts": {
+      "get": {
+        "operationId": "serviceListPayouts",
+        "summary": "List up to 100 recent workspace payouts or search by full order number",
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "query",
+            "description": "Case-sensitive exact match against either the platform payout ID or the merchant reference. If both filters are supplied, both must match.",
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          },
+          {
+            "name": "merchant_reference",
+            "in": "query",
+            "description": "Case-sensitive exact match against the merchant reference.",
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace payouts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Payout"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate workspace session."
+      },
+      "post": {
+        "operationId": "serviceCreatePayoutDraft",
+        "summary": "Create a draft as an operator or admin without reserving funds",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PayoutIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PayoutRequest"
+                  }
+                ],
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Payout"
+          },
+          "201": {
+            "$ref": "#/components/responses/Payout"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "description": "Account, recipient type, currency or amount is ineligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate workspace session."
+      }
+    },
+    "/service/payouts/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PayoutID"
+        }
+      ],
+      "get": {
+        "operationId": "serviceGetPayout",
+        "summary": "Read the current payout and review state",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Payout"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Requires the payouts service grant. Creates and reads sandbox drafts; approval requires a separate workspace session."
+      }
+    },
+    "/service/settlements": {
+      "get": {
+        "operationId": "serviceListSettlements",
+        "summary": "List merchant settlement requests or eligible account balances",
+        "responses": {
+          "200": {
+            "description": "Requests by default; part=accounts returns balances.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "merchant_id": {
+                            "type": "string"
+                          },
+                          "account_id": {
+                            "type": "string"
+                          },
+                          "phase": {
+                            "type": "string"
+                          },
+                          "source_minor": {
+                            "type": "string"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "requested_currency": {
+                            "type": "string"
+                          },
+                          "network": {
+                            "type": "string"
+                          },
+                          "recipient": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "phase",
+                          "source_minor"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "settle_available_minor": {
+                            "type": "string"
+                          },
+                          "settlement_held_minor": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "currency",
+                          "settle_available_minor"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "part",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "serviceSubmitSettlement",
+        "summary": "Reserve an eligible sandbox balance and submit a settlement request",
+        "responses": {
+          "200": {
+            "description": "Original or new request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PayoutIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "const": "submit"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "source_minor": {
+                    "type": "string"
+                  },
+                  "destination_currency": {
+                    "type": "string"
+                  },
+                  "network": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Must equal Idempotency-Key."
+                  }
+                },
+                "required": [
+                  "action",
+                  "account_id",
+                  "currency",
+                  "source_minor",
+                  "destination_currency",
+                  "network",
+                  "recipient",
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/service/webhooks": {
+      "get": {
+        "operationId": "serviceListWebhooks",
+        "summary": "Read up to 100 recent merchant delivery records",
+        "responses": {
+          "200": {
+            "description": "Delivery metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "subject_id": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "delivered_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "payment_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "payout_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "subject_id",
+                      "state",
+                      "created_at",
+                      "attempts"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/service/webhooks/{id}/replay": {
+      "post": {
+        "operationId": "serviceReplayWebhook",
+        "summary": "Queue one failed or previously unconfigured event",
+        "responses": {
+          "200": {
+            "description": "Idempotent replay request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "event_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "event_id",
+                    "state"
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued original event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "event_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "event_id",
+                    "state"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PayoutIdempotencyKey"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -974,6 +1532,10 @@
           "capability"
         ],
         "properties": {
+          "fallback_from": {
+            "type": "string",
+            "description": "Original primary account during a configured transport-failure cooldown."
+          },
           "platform_channel_id": {
             "$ref": "#/components/schemas/Reference"
           },
@@ -1228,6 +1790,131 @@
           }
         }
       },
+      "Payout": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PayoutRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "recipient_type",
+              "status",
+              "created_by",
+              "channel_reference",
+              "created_at",
+              "updated_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "recipient_type": {
+                "$ref": "#/components/schemas/PayoutRecipientType"
+              },
+              "status": {
+                "enum": [
+                  "draft",
+                  "processing",
+                  "pending_confirmation",
+                  "succeeded",
+                  "failed",
+                  "rejected"
+                ]
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "reviewed_by": {
+                "type": "string"
+              },
+              "reviewed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "channel_reference": {
+                "type": "string",
+                "description": "Reserved mock channel reference for the original account."
+              },
+              "transfer_reference": {
+                "type": "string",
+                "description": "Simulated UTR or transfer reference on success."
+              },
+              "failure_code": {
+                "enum": [
+                  "review_rejected",
+                  "channel_rejected",
+                  "payout_account_disabled",
+                  "payout_rate_limited",
+                  "payout_daily_limit_exceeded"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "quote": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MerchantOrderFee"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "platform_channel_id": {
+                "$ref": "#/components/schemas/Reference"
+              }
+            }
+          }
+        ]
+      },
+      "PayoutRequest": {
+        "type": "object",
+        "required": [
+          "merchant_reference",
+          "account_id",
+          "recipient_id",
+          "currency",
+          "amount_minor"
+        ],
+        "properties": {
+          "merchant_reference": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "recipient_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "currency": {
+            "enum": [
+              "USD",
+              "BRL",
+              "INR"
+            ]
+          },
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999999
+          }
+        }
+      },
+      "PayoutRecipientType": {
+        "enum": [
+          "bank_account",
+          "pix",
+          "upi"
+        ]
+      },
       "CollectionEvent": {
         "type": "object",
         "required": [
@@ -1346,6 +2033,43 @@
               "$ref": "#/components/schemas/Error"
             }
           }
+        }
+      },
+      "Payout": {
+        "description": "Current sandbox payout",
+        "headers": {
+          "Location": {
+            "description": "Payout resource URI, returned for draft creation and identical replay.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Payout"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "PayoutIdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Reference"
+        },
+        "description": "Reuse the same key with the same input when retrying."
+      },
+      "PayoutID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Reference"
         }
       }
     }

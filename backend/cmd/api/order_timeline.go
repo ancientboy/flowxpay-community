@@ -24,16 +24,17 @@ type timelineNotice struct {
 	Delivered *time.Time `json:"delivered_at,omitempty"`
 }
 type orderTrace struct {
-	Created     time.Time          `json:"created_at"`
-	Account     string             `json:"account_id,omitempty"`
-	Channel     string             `json:"channel_id,omitempty"`
-	RouteChange string             `json:"route_change_id,omitempty"`
-	Reviewed    *time.Time         `json:"reviewed_at,omitempty"`
-	Submitted   *time.Time         `json:"submitted_at,omitempty"`
-	Paid        *time.Time         `json:"paid_at,omitempty"`
-	Status      string             `json:"status"`
-	Callbacks   []timelineCallback `json:"callbacks"`
-	Notices     []timelineNotice   `json:"notifications"`
+	FallbackFrom string             `json:"fallback_from,omitempty"`
+	Created      time.Time          `json:"created_at"`
+	Account      string             `json:"account_id,omitempty"`
+	Channel      string             `json:"channel_id,omitempty"`
+	RouteChange  string             `json:"route_change_id,omitempty"`
+	Reviewed     *time.Time         `json:"reviewed_at,omitempty"`
+	Submitted    *time.Time         `json:"submitted_at,omitempty"`
+	Paid         *time.Time         `json:"paid_at,omitempty"`
+	Status       string             `json:"status"`
+	Callbacks    []timelineCallback `json:"callbacks"`
+	Notices      []timelineNotice   `json:"notifications"`
 }
 
 // The detail drawer reads one consistent snapshot. Never expose raw upstream
@@ -45,13 +46,13 @@ func (s *server) orderTimeline(w http.ResponseWriter, r *http.Request, _ [32]byt
 	case "collection":
 		parent = "payment_id"
 		orderQuery = `SELECT merchant_id,created_at,COALESCE(route_snapshot->>'account_id',''),
-			COALESCE(route_snapshot->>'platform_channel_id',''),COALESCE(route_snapshot->>'route_change_id',''),
+			COALESCE(route_snapshot->>'platform_channel_id',''),COALESCE(route_snapshot->>'route_change_id',''),COALESCE(route_snapshot->>'fallback_from',''),
 			NULL::timestamptz,NULL::timestamptz,paid_at,
 			CASE WHEN status='requires_action' AND expires_at<=now() THEN 'expired' ELSE status END
 			FROM payments WHERE id=$1`
 	case "payout":
 		parent = "payout_id"
-		orderQuery = `SELECT merchant_id,created_at,account_id,'','',reviewed_at,submitted_at,NULL::timestamptz,status
+		orderQuery = `SELECT merchant_id,created_at,account_id,'','','',reviewed_at,submitted_at,NULL::timestamptz,status
 			FROM sandbox_payouts WHERE id=$1`
 	default:
 		fail(w, http.StatusBadRequest, "invalid_order_direction", "Select collection or payout.")
@@ -71,7 +72,7 @@ func (s *server) orderTimeline(w http.ResponseWriter, r *http.Request, _ [32]byt
 	defer tx.Rollback()
 	var trace orderTrace
 	var merchant string
-	err = tx.QueryRowContext(ctx, orderQuery, id).Scan(&merchant, &trace.Created, &trace.Account, &trace.Channel, &trace.RouteChange, &trace.Reviewed, &trace.Submitted, &trace.Paid, &trace.Status)
+	err = tx.QueryRowContext(ctx, orderQuery, id).Scan(&merchant, &trace.Created, &trace.Account, &trace.Channel, &trace.RouteChange, &trace.FallbackFrom, &trace.Reviewed, &trace.Submitted, &trace.Paid, &trace.Status)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, http.StatusNotFound, "order_not_found", "Order not found.")
 		return

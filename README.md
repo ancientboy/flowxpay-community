@@ -83,6 +83,10 @@ npm --prefix web ci
 
 真实通道使用客户自己的上游账号。各家上游的签名、回调与账单协议需要分别适配和验证。需要接入新上游、部署支持或其他合作，请[联系商务](https://t.me/FlowXPay_nova)。
 
+## 商户服务端联调
+
+社区沙盒支持带独立权限的代付草稿、结算申请和通知重投。[中文接入指南](docs/merchant-api.md) · [Python 与 Node.js SDK](sdk/README.md) · [代收路由、故障切换与对账验收](docs/channel-integrations.md)。
+
 ## 验证与反馈
 
 ```bash

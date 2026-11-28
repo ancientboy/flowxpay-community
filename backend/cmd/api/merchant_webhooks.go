@@ -88,11 +88,11 @@ func (s *server) deliverWebhook(ctx context.Context) error {
 	defer tx.Rollback()
 	var id, merchant, destination string
 	var payload []byte
-	var attempts int
+	var attempts, retryStart int
 	err = tx.QueryRowContext(ctx, `
-		SELECT id,merchant_id,destination,payload,attempts FROM collection_outbox
+		SELECT id,merchant_id,destination,payload,attempts,retry_start FROM collection_outbox
 		WHERE state='pending' AND next_attempt_at<=now()
-		ORDER BY next_attempt_at, id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`).Scan(&id, &merchant, &destination, &payload, &attempts)
+		ORDER BY next_attempt_at, id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`).Scan(&id, &merchant, &destination, &payload, &attempts, &retryStart)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -104,14 +104,14 @@ func (s *server) deliverWebhook(ctx context.Context) error {
 		attempts++
 		if s.sendWebhook(ctx, destination, merchant, id, payload) {
 			state = "delivered"
-		} else if attempts < maxWebhookAttempts {
+		} else if attempts-retryStart < maxWebhookAttempts {
 			state = "pending"
 		}
 	}
 	_, err = tx.ExecContext(ctx, `
 		UPDATE collection_outbox SET state=$2, attempts=$3,
 			delivered_at=CASE WHEN $2='delivered' THEN clock_timestamp() ELSE delivered_at END, next_attempt_at=now()+interval '2 seconds'*
-			(1 << GREATEST($3,0)) WHERE id=$1`, id, state, attempts)
+			(1 << LEAST(GREATEST($3-retry_start,0),5)) WHERE id=$1`, id, state, attempts)
 	if err != nil {
 		return err
 	}

@@ -6,7 +6,7 @@ Use this guide to integrate with the FlowXPay Community sandbox. Orders, refunds
 
 ## 1. Get a sandbox key and check available payment methods
 
-Get a sandbox key from **API keys** in the merchant workspace. Send it from your server in the `Authorization: Bearer <API_KEY>` header. FlowXPay identifies your merchant from the key. You can omit the merchant number and MD5 signature. Merchants enrolled in per-request signing also sign payment creation and refunds with Ed25519, as described in section 4. Keep the key in a server-side secret store or environment variable. Keep it out of URLs, browser code and logs. Use HTTPS over the network. For local development, an HTTP server bound to loopback is sufficient.
+Get a sandbox key from **API keys** in the merchant workspace. Send it from your server in the `Authorization: Bearer <API_KEY>` header. FlowXPay identifies your merchant from the key. You can omit the merchant number and MD5 signature. Merchants enrolled in per-request signing also sign payment creation, refunds and service POST requests with Ed25519, as described in section 4. Keep the key in a server-side secret store or environment variable. Keep it out of URLs, browser code and logs. Use HTTPS over the network. For local development, an HTTP server bound to loopback is sufficient.
 
 Set `FLOWXPAY_BASE_URL` to the sandbox API origin supplied by the platform, omitting `/v1`. The examples read the key from the environment.
 
@@ -54,7 +54,30 @@ A successful creation returns `201`. Replaying the same request with its origina
 | `429` | Wait for the interval in `Retry-After` and reuse the original key. |
 | `503` or timeout | Look up the original order. Reuse its key if a retry is needed. |
 
-Workspace members with the appropriate permissions can create, approve and look up sandbox payout drafts. The `/v1/payouts` endpoint requires a workspace member session. A merchant API key cannot call it. Settlement and reconciliation are available in the sandbox workspace. The community sandbox does not offer real-money operations or server-to-server merchant APIs for payouts and settlements.
+Workspace members use `/v1/payouts`. For a merchant server, use the scoped sandbox endpoints below; the workspace separately handles approval.
+
+### Merchant server services
+
+An operations user issues a key at `POST /sandbox/ops/merchants/{merchant}/api-keys`. Example body:
+
+```json
+{"label":"erp-sandbox","service":{"member_id":"EXISTING_OPERATOR_ID","payouts":true,"settlements":true,"webhooks":true}}
+```
+
+Use the ID of an active operator belonging to the merchant. Omit unneeded permissions. These grants extend a standard sandbox key. Scope checks include the current key and operator status. Existing keys keep their current permissions. Inspect `service_permissions` on `GET /v1/capabilities`.
+
+| Service endpoint | Use |
+| --- | --- |
+| `POST /v1/service/payouts` | Create a draft using an assigned payout account, existing recipient, currency, amount in minor units, merchant reference and original idempotency key. A separate authorized member reviews it. |
+| `GET /v1/service/payouts`, `GET /v1/service/payouts/{id}` | Search by exact `reference` or read the original payout. |
+| `POST /v1/service/settlements` | Submit a request against an eligible sandbox balance. Use `action: submit` and the same UUID for `request_id` and `Idempotency-Key`. The original quote, approval and evidence workflow applies. |
+| `GET /v1/service/settlements` | Use `request_id` to recover a submission, `page` to browse requests, or `part=accounts` to inspect eligible balances. |
+| `GET /v1/service/webhooks` | List up to 100 recent records; filter by `id` or `state`. |
+| `POST /v1/service/webhooks/{id}/replay` | Send `{}` with an idempotency key. A failed or previously unconfigured original event can be queued for its configured local receiver. A repeat request with the same key returns the original operation. |
+
+Sandbox notification types are `payment.succeeded/failed`, `refund.succeeded/failed`, and `payout.succeeded/failed/rejected` (each suffix is a separate event). Each delivery cycle permits up to five HTTP attempts. Replay preserves the original event ID, bytes and lifetime attempt count. Fix the receiver before replaying. A queued event is not a delivery acknowledgement.
+
+[Python SDK](../sdk/flowxpay.py) · [Node.js SDK](../sdk/flowxpay.mjs) · [Examples and signing](../sdk/README.md). Use your original request body and key after a timeout. Service POST requests also require Ed25519 signatures when merchant request signing is enabled. All service transactions in this edition use simulated funds.
 
 ## 3. Verify sandbox webhooks
 
@@ -78,7 +101,7 @@ Decode the hex key to 32 bytes before computing the HMAC. The vector tests only 
 
 ## 4. Enable per-request signing for a sandbox merchant
 
-Operators register public keys by merchant ID in the sandbox service environment variable `FLOWXPAY_SANDBOX_REQUEST_PUBLIC_KEYS`. Use the form `{"M10028":{"key-2026":"<unpadded Base64URL of the raw 32-byte Ed25519 public key>"}}`. Register overlapping key IDs during rotation. Keep private keys on the merchant server. Enrolled merchants use Bearer authentication and a signature for payment creation and refunds. Read endpoints continue to use Bearer authentication. Sandbox payouts use a workspace member session.
+Operators register public keys by merchant ID in the sandbox service environment variable `FLOWXPAY_SANDBOX_REQUEST_PUBLIC_KEYS`. Use the form `{"M10028":{"key-2026":"<unpadded Base64URL of the raw 32-byte Ed25519 public key>"}}`. Register overlapping key IDs during rotation. Keep private keys on the merchant server. Enrolled merchants use Bearer authentication and a signature for payment creation, refunds and all service POST requests. Read endpoints continue to use Bearer authentication. Scoped server keys can submit payout drafts at `/v1/service/payouts`.
 
 Send one `Content-Type: application/json` header. Sign the following 11 lines as UTF-8, separated by LF, with no trailing newline.
 

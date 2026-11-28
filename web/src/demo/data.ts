@@ -27,6 +27,12 @@ export function readDemo<T>(path: string, init: RequestInit): T {
 
   const query = url.searchParams;
   const reference = query.get("reference");
+  if (endpoint === ops + "/order-exceptions") {
+    const rows = fixtures["/sandbox/ops/dashboard?direction=payout"].payments.filter(order => order.status === "pending_confirmation"
+      && (!query.get("merchant") || order.merchant === query.get("merchant")));
+    return rows.map(order => ({kind:"pending", merchant_id:order.merchant, direction:"payout", reference:order.id, order_id:order.id,
+      currency:order.currency, amount:String(order.amount_minor), at:order.created_at, detail:order.status})).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)) as T;
+  }
   if (endpoint.startsWith(ops + "/order-timeline/")) {
     const [, , , , direction, id] = endpoint.split("/");
     const payout = direction === "payout";

@@ -122,7 +122,8 @@ func revokeWorkspaceKey(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m me
 
 func issuePlatformKey(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant string) (int, any, error) {
 	var input struct {
-		Label string `json:"label"`
+		Label   string        `json:"label"`
+		Service *serviceGrant `json:"service,omitempty"`
 	}
 	if !parseJSON(w, r, &input) {
 		return 0, nil, nil
@@ -132,7 +133,27 @@ func issuePlatformKey(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor,
 		fail(w, 400, "invalid_label", "Supply a label of 1 to 100 characters.")
 		return 0, nil, nil
 	}
-	return insertPlatformAPIKey(w, r, tx, actor, merchant, label)
+	if input.Service != nil {
+		g := input.Service
+		if !clientID.MatchString(g.Member) || !(g.Payouts || g.Settlements || g.Webhooks) {
+			fail(w, 400, "invalid_service_grant", "Select an active operator and at least one service permission.")
+			return 0, nil, nil
+		}
+		var memberID string
+		if err := tx.QueryRowContext(r.Context(), "SELECT id FROM merchant_members WHERE merchant_id=$1 AND id=$2 AND role='operator' AND disabled_at IS NULL FOR SHARE", merchant, g.Member).Scan(&memberID); err != nil {
+			return 0, nil, err
+		}
+	}
+	status, key, err := insertPlatformAPIKey(w, r, tx, actor, merchant, label)
+	if err != nil || status == 0 || input.Service == nil {
+		return status, key, err
+	}
+	g := input.Service
+	_, err = tx.ExecContext(r.Context(), "INSERT INTO merchant_service_grants(merchant_id,key_id,member_id,payouts,settlements,webhooks) VALUES($1,$2,$3,$4,$5,$6)", merchant, key.ID, g.Member, g.Payouts, g.Settlements, g.Webhooks)
+	if err == nil {
+		err = platformAudit(r, tx, actor, "key.service_grant", merchant, key.ID, g)
+	}
+	return status, key, err
 }
 
 func insertPlatformAPIKey(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant, label string) (int, issuedAPIKey, error) {

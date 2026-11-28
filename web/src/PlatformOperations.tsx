@@ -52,7 +52,7 @@ function ChannelTemplateFields() {
 function ChannelChoices({ sites, choices, route, initialSite }: {
   sites: Site[]; choices: Choice[]; route?: boolean; initialSite?: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [site, setSite] = useState(() => {
     if (initialSite) return sites.some(item => item.id === initialSite) ? initialSite : "";
     return sites.length === 1 ? sites[0].id : "";
@@ -106,6 +106,11 @@ function ChannelChoices({ sites, choices, route, initialSite }: {
     {!filtered.length && <p id="ops-choice-empty" className="muted small" role="status">
       {t(route && !site ? "Select a site to see its eligible accounts." : "No eligible channels match these filters.")}
     </p>}
+    {route && selectedChoice && <label>{locale === "zh-CN" ? "故障备选账户" : "Fallback account"}
+      <select name="backup_account_id" key={selectedChoice.id} defaultValue="">
+        <option value="">{locale === "zh-CN" ? "关闭自动切换" : "Automatic fallback off"}</option>
+        {candidates.filter(c => c.id !== selectedChoice.id && applicabilityKey(c) === applicabilityKey(selectedChoice)).map(c => <option key={c.id} value={c.id}>{c.label} · {c.id}</option>)}
+      </select></label>}
     {selectedChoice && <p className="choice-summary muted small wrap">{selectedChoice.label}</p>}
   </>;
 }
@@ -261,7 +266,7 @@ export function PlatformOperations({ session, merchant, merchantName, task, site
             action={async fields => {
               const account = routeOptions.find(item => item.id === fields.get("account_id") && item.site_id === fields.get("site_id"));
               if (!account) throw new ApiError(400, "Select a channel account.");
-              await send(scoped + "/routes", { site_id: account.site_id, account_id: account.id, activate: true });
+              await send(scoped + "/routes", { site_id: account.site_id, account_id: account.id, backup_account_id: fields.get("backup_account_id") || undefined, activate: true });
             }}>
             <p>{t("This route applies to new orders immediately. Existing orders keep their original route.")}</p>
             <ChannelChoices route initialSite={selectedSiteID} sites={sites.filter(site => routeOptions.some(account => account.site_id === site.id))}
@@ -302,10 +307,19 @@ export function PlatformOperations({ session, merchant, merchantName, task, site
             <p>{t("Create a token and signing key pair for this merchant. Download the credentials after creation.")}</p>
           </ControlAction>;
           return <ControlAction {...shared} title={t("Create sandbox API key")} submitLabel={t("Create key")}
-            action={fields => send<IssuedKey>(scoped + "/api-keys", { label: fields.get("label") })}>
+            action={fields => {
+              const scopes = { payouts: fields.has("payouts"), settlements: fields.has("settlements"), webhooks: fields.has("webhooks") };
+              return send<IssuedKey>(scoped + "/api-keys", { label: fields.get("label"),
+                service: Object.values(scopes).some(Boolean) ? { member_id: fields.get("member_id"), ...scopes } : undefined });
+            }}>
             <p>{t("Merchant ID")} · {merchant}</p>
             <label htmlFor="ops-key-label">{t("Key label")}</label>
             <input id="ops-key-label" name="label" required maxLength={100} />
+            <fieldset><legend>{locale === "zh-CN" ? "额外服务端权限" : "Additional server permissions"}</legend>
+              <label>{locale === "zh-CN" ? "绑定商户操作员 ID" : "Merchant operator ID"}<input name="member_id" maxLength={80} /></label>
+              {([["payouts","代付草稿","Payout drafts"],["settlements","结算申请","Settlement requests"],["webhooks","通知查询与重投","Delivery lookup and replay"]] as const).map(([name,zh,en]) =>
+                <label className="platform-checkbox" key={name}><input type="checkbox" name={name} /> {locale === "zh-CN" ? zh : en}</label>)}
+            </fieldset>
           </ControlAction>;
         case "revoke":
           return <ControlAction {...shared} title={t("Revoke API key")} submitLabel={t("Confirm revocation")}

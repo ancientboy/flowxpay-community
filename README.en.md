@@ -72,6 +72,10 @@ For API fields and responses, see the [OpenAPI specification](docs/openapi.yaml)
 
 Live integrations use your own provider account. Signatures, callbacks, and statement formats require provider-specific implementation and testing. For adapter or deployment support, [contact FlowXPay on Telegram](https://t.me/FlowXPay_nova) with the provider name, country, currency, and collection or payout requirements.
 
+## Merchant server integrations
+
+Scoped sandbox keys can submit payout drafts, request settlement and replay failed notifications. Collections support a configured fallback account for new orders during a primary transport outage. [Merchant API guide](docs/merchant-api.en.md) · [Python and Node.js SDKs](sdk/README.md).
+
 ## Checks and feedback
 
 ```bash

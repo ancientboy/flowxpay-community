@@ -9,6 +9,7 @@ import (
 )
 
 type routeChange struct {
+	Backup    string `json:"backup_account_id,omitempty"`
 	ID        string `json:"id"`
 	SiteID    string `json:"site_id"`
 	AccountID string `json:"account_id"`
@@ -23,12 +24,12 @@ type routeChange struct {
 }
 
 const routeChangeColumns = `id, site_id, account_id, market, currency, method,
-	submitted_at, COALESCE(platform_submitted_by, submitted_by), approved_at, COALESCE(platform_approved_by, approved_by), superseded_at, platform_submitted_by IS NOT NULL, cancelled_at`
+	submitted_at, COALESCE(platform_submitted_by, submitted_by), approved_at, COALESCE(platform_approved_by, approved_by), superseded_at, platform_submitted_by IS NOT NULL, cancelled_at, COALESCE(backup_account_id,'')`
 
 func scanRouteChange(row scanner) (routeChange, error) {
 	var v routeChange
 	err := row.Scan(&v.ID, &v.SiteID, &v.AccountID, &v.Market, &v.Currency, &v.Method,
-		&v.SubmittedAt, &v.SubmittedBy, &v.ApprovedAt, &v.ApprovedBy, &v.SupersededAt, &v.Platform, &v.CancelledAt)
+		&v.SubmittedAt, &v.SubmittedBy, &v.ApprovedAt, &v.ApprovedBy, &v.SupersededAt, &v.Platform, &v.CancelledAt, &v.Backup)
 	return v, err
 }
 
@@ -41,6 +42,7 @@ func submitPlatformRoute(w http.ResponseWriter, r *http.Request, tx *sql.Tx, act
 	var input struct {
 		SiteID    string `json:"site_id"`
 		AccountID string `json:"account_id"`
+		Backup    string `json:"backup_account_id,omitempty"`
 		Activate  bool   `json:"activate"`
 	}
 	if !parseJSON(w, r, &input) {
@@ -62,26 +64,34 @@ func submitPlatformRoute(w http.ResponseWriter, r *http.Request, tx *sql.Tx, act
 		fail(w, http.StatusBadRequest, "invalid_route", "The channel account has no supported routing profile.")
 		return 0, nil, nil
 	}
-	return savePlatformRoute(w, r, tx, actor, merchant, input.SiteID, input.AccountID, profile.capability, input.Activate)
+	return savePlatformRoute(w, r, tx, actor, merchant, input.SiteID, input.AccountID, profile.capability, input.Activate, input.Backup)
 }
 
-func savePlatformRoute(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant, site, account string, profile capability, activate bool) (int, any, error) {
+func savePlatformRoute(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant, site, account string, profile capability, activate bool, backup string) (int, any, error) {
 	ctx := r.Context()
+	if backup != "" {
+		if err := validateBackup(r, tx, merchant, site, account, backup, profile); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return routeConflict(w, "ineligible_backup", "Choose a different eligible account for the same merchant, site and capability.")
+			}
+			return 0, nil, err
+		}
+	}
 	if activate {
 		current, err := scanRouteChange(tx.QueryRowContext(ctx, "SELECT "+routeChangeColumns+`
 			FROM collection_route_changes WHERE merchant_id=$1 AND site_id=$2 AND account_id=$3
-				AND (market,currency,method)=($4,$5,$6) AND `+currentCollectionRoute,
-			merchant, site, account, profile.Market, profile.Currency, profile.Method))
+				AND COALESCE(backup_account_id,'')=$7 AND (market,currency,method)=($4,$5,$6) AND `+currentCollectionRoute,
+			merchant, site, account, profile.Market, profile.Currency, profile.Method, backup))
 		if !errors.Is(err, sql.ErrNoRows) {
 			return http.StatusOK, current, err
 		}
 	}
 	value, err := scanRouteChange(tx.QueryRowContext(ctx, `
-		INSERT INTO collection_route_changes (id, merchant_id, site_id, account_id, market, currency, method, platform_submitted_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		INSERT INTO collection_route_changes (id, merchant_id, site_id, account_id, market, currency, method, platform_submitted_by,backup_account_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''))
 		ON CONFLICT (merchant_id, site_id, market, currency, method) WHERE platform_submitted_by IS NOT NULL AND approved_at IS NULL AND cancelled_at IS NULL DO NOTHING
 		RETURNING `+routeChangeColumns, newResourceID("route_"), merchant, site, account,
-		profile.Market, profile.Currency, profile.Method, actor))
+		profile.Market, profile.Currency, profile.Method, actor, backup))
 	if errors.Is(err, sql.ErrNoRows) {
 		return routeConflict(w, "route_pending", "This site and method already have a pending route change.")
 	}
@@ -137,6 +147,14 @@ func resolvePlatformRoute(w http.ResponseWriter, r *http.Request, tx *sql.Tx, ac
 	}
 	if profile, ok := profileFor(provider); err != nil || !ok || profile.capability != value.capability {
 		return routeConflict(w, "route_account_unavailable", "The proposed account is no longer eligible for this route.")
+	}
+	if value.Backup != "" {
+		if err := validateBackup(r, tx, merchant, site, value.AccountID, value.Backup, value.capability); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return routeConflict(w, "ineligible_backup", "The backup account is no longer eligible.")
+			}
+			return 0, nil, err
+		}
 	}
 	value, err = activatePlatformRoute(r, tx, actor, merchant, value)
 	return http.StatusOK, value, err
@@ -197,4 +215,18 @@ func lockRouteSite(r *http.Request, tx *sql.Tx, merchant, siteID string) error {
 func routeConflict(w http.ResponseWriter, code, message string) (int, any, error) {
 	fail(w, http.StatusConflict, code, message)
 	return 0, nil, nil
+}
+
+func validateBackup(r *http.Request, tx *sql.Tx, merchant, site, primary, backup string, cap capability) error {
+	if !clientID.MatchString(backup) || backup == primary {
+		return sql.ErrNoRows
+	}
+	provider, err := eligibleRouteProvider(r, tx, merchant, site, backup)
+	if err != nil {
+		return err
+	}
+	if profile, ok := profileFor(provider); !ok || profile.capability != cap {
+		return sql.ErrNoRows
+	}
+	return nil
 }

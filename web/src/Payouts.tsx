@@ -27,10 +27,12 @@ const reasons: Record<string, string> = {
 
 interface Recipient { id: string; type: RecipientType; masked_destination: string }
 interface PayoutAccount {
+  site_id: string;
   account_id: string; currency: string; recipient_type: RecipientType; enabled: boolean;
   available_minor: number; reserved_minor: number; max_payout_minor: number;
 }
 interface Payout {
+  site_id?: string;
   id: string; account_id: string; recipient_id: string; recipient_type: RecipientType; currency: string;
   quote?: OrderFee | null; platform_channel_id?: string;
   amount_minor: number; merchant_reference: string; status: string; created_by: string;
@@ -218,7 +220,7 @@ function SandboxPayoutWorkflow({ token, member, pendingOnly }: { token: string; 
     {form === "draft" && <InventoryForm title={t("New payout draft")} path="/v1/payouts" token={token} submitLabel={t("Save draft")}
       close={() => setForm(undefined)} created={() => { setForm(undefined); setSearch(""); payouts.reload(); }}
       unavailable={!account || !eligible.length} payload={data => ({
-        ...Object.fromEntries(data), currency: account?.currency, amount_minor: Number(data.get("amount_minor")),
+        ...Object.fromEntries(data), site_id: data.get("site_id") || undefined, currency: account?.currency, amount_minor: Number(data.get("amount_minor")),
       })}>
       <label htmlFor="payout-account">{t("Payout account")}</label>
       <select id="payout-account" name="account_id" value={accountID} onChange={event => setAccountID(event.target.value)} required>
@@ -231,6 +233,10 @@ function SandboxPayoutWorkflow({ token, member, pendingOnly }: { token: string; 
           }</option>;
         })}
       </select>
+      {account && <><label htmlFor="payout-site">{t("Site")}</label>
+        <select id="payout-site" name="site_id" key={accountID} defaultValue="">
+          <option value="">{t("Merchant only")}</option><option value={account.site_id}>{account.site_id}</option>
+        </select></>}
       {account && <p className="muted small">{t("Available {available} · Limit {limit}", { available: money(account.available_minor, account.currency), limit: money(account.max_payout_minor, account.currency) })}</p>}
       {account && <p className="muted small">{t("Merchant rate")} · {rateText(payoutQuote?.quote, account.currency, locale)}</p>}
       <label htmlFor="payout-recipient">{t("Recipient")}</label>
@@ -283,6 +289,7 @@ function PayoutDetail({ id, token, member, recipients, close, updated }: {
     <LoadState state={detail} label={t("payout details")}>{item => <>
       <PayoutFacts item={item}>{[
         [t("Account"), item.account_id],
+        [t("Site"), item.site_id || t("Merchant only")],
         ...(item.platform_channel_id ? [[t("Channel ID"), item.platform_channel_id] as [string, string]] : []),
         [t("Recipient"), [t(types[item.recipient_type]), recipients.find(recipient => recipient.id === item.recipient_id)?.masked_destination].filter(Boolean).join(" · ")],
         [t("Created by"), item.created_by], [t("Reviewed by"), item.reviewed_by ?? t("Awaiting review")],

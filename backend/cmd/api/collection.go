@@ -141,7 +141,7 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 		}
 	}
 	sites = visibleSites
-	if len(sites) > 0 && sites[0].Default {
+	if len(sites) > 0 && (sites[0].Default || scopeAccount(r) != "") {
 		options = sites[0].Payments
 	}
 	permissions, err := s.servicePermissions(r, merchant.ID)
@@ -193,7 +193,7 @@ func collectionAccountFilter(providers, account string) string {
 	return fmt.Sprintf(collectionAccountEligibility, providers, account, account)
 }
 
-func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, request paymentRequest) (collectionRoute, error) {
+func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, request paymentRequest, scopedAccount string) (collectionRoute, error) {
 	route := collectionRoute{
 		Version: capabilityVersion, Environment: "sandbox",
 		Capability: capability{request.Market, request.Currency, request.Method},
@@ -204,7 +204,8 @@ func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, r
 	}
 	err := tx.QueryRowContext(ctx, `
 		SELECT id FROM merchant_sites WHERE merchant_id=$1
-		AND (($2='' AND is_default) OR id=$2) FOR SHARE`, merchantID, request.SiteID).Scan(&route.SiteID)
+		AND (id=$2 OR ($2='' AND (($3='' AND is_default) OR
+            EXISTS(SELECT FROM sandbox_channel_accounts a WHERE a.merchant_id=$1 AND a.id=$3 AND a.site_id=merchant_sites.id)))) FOR SHARE`, merchantID, request.SiteID, scopedAccount).Scan(&route.SiteID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return route, errSiteUnavailable
 	}
@@ -228,8 +229,8 @@ func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, r
 	err = tx.QueryRowContext(ctx, `
   SELECT id, provider, requests_per_second, platform_channel_id FROM sandbox_channel_accounts
   WHERE merchant_id=$1 AND site_id=$2 AND `+collectionAccountFilter("$3::text[]", "$4")+`
-  ORDER BY array_position($3::text[],provider), id LIMIT 1 FOR SHARE`,
-		merchantID, route.SiteID, providers, accountID).Scan(&route.AccountID, &route.Provider, &route.LimitsRPS, &channel)
+  ORDER BY (id=$5) DESC,array_position($3::text[],provider), id LIMIT 1 FOR SHARE`,
+		merchantID, route.SiteID, providers, accountID, scopedAccount).Scan(&route.AccountID, &route.Provider, &route.LimitsRPS, &channel)
 	if err == nil {
 		err = lockEnabledPlatformChannel(ctx, tx, channel)
 		route.ChannelID = channel.String

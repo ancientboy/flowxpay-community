@@ -545,7 +545,7 @@ paths:
                       id: { type: string }
                       name: { type: string }
                   payments:
-                    description: Eligible payment methods for the default site.
+                    description: Eligible merchant-level collection methods for this credential when site_id is omitted.
                     type: array
                     items: { $ref: '#/components/schemas/Capability' }
                   sites:
@@ -3770,6 +3770,9 @@ components:
       type: object
       required: [merchant_reference, account_id, recipient_id, currency, amount_minor]
       properties:
+        site_id:
+          description: Optional. Omit for merchant-only attribution or supply the site assigned to this payout account.
+          $ref: '#/components/schemas/Reference'
         merchant_reference: { $ref: '#/components/schemas/Reference' }
         account_id: { $ref: '#/components/schemas/Reference' }
         recipient_id: { $ref: '#/components/schemas/Reference' }
@@ -4260,7 +4263,9 @@ components:
         platform_channel_id: { $ref: '#/components/schemas/Reference' }
         capability_version: { type: string }
         environment: { const: sandbox }
-        site_id: { $ref: '#/components/schemas/Reference' }
+        site_id:
+          description: Site configuration used for routing. Use the order's top-level site_id for reporting.
+          $ref: '#/components/schemas/Reference'
         account_id: { $ref: '#/components/schemas/Reference' }
         route_change_id: { $ref: '#/components/schemas/Reference' }
         provider: { $ref: '#/components/schemas/MockProvider' }
@@ -4275,7 +4280,7 @@ components:
             merchant_reference: { $ref: '#/components/schemas/Reference' }
             amount_minor: { type: integer, minimum: 1, maximum: 999999999999 }
             site_id:
-              description: Omit to use the merchant's default site.
+              description: Optional order attribution. Omit for merchant-only attribution even with one site. Supply an authorized site for this capability to attribute the order to that site.
               $ref: '#/components/schemas/Reference'
     Payment:
       allOf:

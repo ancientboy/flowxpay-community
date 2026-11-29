@@ -23,7 +23,7 @@ const navigation = [
   { name: "API documentation", icon: BookOpen },
 ];
 
-type PaymentRequest = Capability & { site_id: string; merchant_reference: string; amount_minor: number };
+type PaymentRequest = Capability & { site_id?: string; merchant_reference: string; amount_minor: number };
 
 const methodName = { pix: "Pix", card: "Card", gateway: "India gateway" };
 
@@ -62,14 +62,14 @@ function Connect({ connect, back }: { connect: (key: string, workspace: Workspac
   );
 }
 
-function NewPayment({ keyValue, sites, complete, onBusy }: {
-  keyValue: string; sites: Workspace["sites"]; complete: (p: Payment) => void;
+function NewPayment({ keyValue, sites, merchantMethods, complete, onBusy }: {
+  keyValue: string; sites: Workspace["sites"]; merchantMethods: Capability[]; complete: (p: Payment) => void;
   onBusy: (value: boolean) => void;
 }) {
   const { t } = useLocale();
-  const [siteID, setSiteID] = useState(sites[0]?.id ?? "");
+  const [siteID, setSiteID] = useState("");
   const [choice, setChoice] = useState(0);
-  const options = sites.find(site => site.id === siteID)?.payments ?? [];
+  const options = siteID ? sites.find(site => site.id === siteID)?.payments ?? [] : merchantMethods;
   const option = options[choice];
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
@@ -91,7 +91,7 @@ function NewPayment({ keyValue, sites, complete, onBusy }: {
       setError("Enter an amount greater than zero.");
       return;
     }
-    const fields = { ...option, site_id: siteID, merchant_reference: reference.trim(), amount_minor: minor };
+    const fields = { ...option, ...(siteID ? {site_id: siteID} : {}), merchant_reference: reference.trim(), amount_minor: minor };
     const payload = JSON.stringify(fields);
     if (!uncertain && attempt.current?.payload !== payload) {
       attempt.current = { fields, payload, id: crypto.randomUUID() };
@@ -130,7 +130,7 @@ function NewPayment({ keyValue, sites, complete, onBusy }: {
       const payment = result.data[0];
       if (!payment) {
         setError("This reference has no visible order yet. You can retry the same request.");
-      } else if (!Object.entries(fields).every(([field, value]) => payment[field as keyof PaymentRequest] === value)) {
+      } else if (payment.site_id !== fields.site_id || !Object.entries(fields).every(([field, value]) => payment[field as keyof PaymentRequest] === value)) {
         setError("An order with this reference has different payment details. Review it in Payments.");
       } else {
         complete(payment);
@@ -147,6 +147,7 @@ function NewPayment({ keyValue, sites, complete, onBusy }: {
     <form className="payment-form" onSubmit={submit}>
       <label htmlFor="payment-site">{t("Site")}</label>
       <select id="payment-site" disabled={busy || uncertain} value={siteID} onChange={event => { setSiteID(event.target.value); setChoice(0); }}>
+        <option value="">{t("Merchant only")}</option>
         {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
       </select>
       <label htmlFor="method">{t("Payment method")}</label>
@@ -268,7 +269,7 @@ function Dashboard({ access, disconnect }: { access: { key: string; workspace: W
         </div>}
       </main>
       {creating && <Dialog title={t("Create sandbox payment")} locked={paymentSubmitting} close={() => setCreating(false)}>
-        <NewPayment keyValue={keyValue} sites={workspace.sites} onBusy={setPaymentSubmitting} complete={payment => {
+        <NewPayment keyValue={keyValue} sites={workspace.sites} merchantMethods={workspace.payments} onBusy={setPaymentSubmitting} complete={payment => {
           setCreating(false); setSelected(payment); void reload();
         }} />
       </Dialog>}

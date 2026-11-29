@@ -104,13 +104,13 @@ func listPlatformOrderFees(w http.ResponseWriter, r *http.Request, tx *sql.Tx, _
 	rows, err := readPlatformRows(ctx, tx, `
 		WITH orders AS (
 			SELECT id,merchant_reference,status,currency,amount_minor,created_at,channel_reference,
-				COALESCE(route_snapshot->>'account_id','') AS account_id,COALESCE(route_snapshot->>'site_id','') AS site_id,
+				COALESCE(route_snapshot->>'account_id','') AS account_id,COALESCE(site_id,'') AS site_id,
 				'collection' AS direction,pricing_snapshot
 			FROM payments WHERE merchant_id=$1
 			UNION ALL
-			SELECT p.id,p.merchant_reference,p.status,p.currency,p.amount_minor,p.created_at,p.channel_reference,p.account_id,a.site_id,
+			SELECT p.id,p.merchant_reference,p.status,p.currency,p.amount_minor,p.created_at,p.channel_reference,p.account_id,coalesce(p.site_id,p.legacy_report_site_id,''),
 				'payout',p.pricing_snapshot
-			FROM sandbox_payouts p JOIN sandbox_channel_accounts a ON (a.merchant_id,a.id)=(p.merchant_id,p.account_id)
+			FROM sandbox_payouts p
 			WHERE p.merchant_id=$1
 		), scoped AS (
 			SELECT * FROM orders WHERE ($2='' OR site_id=$2) AND ($3='' OR id=$3 OR merchant_reference=$3)

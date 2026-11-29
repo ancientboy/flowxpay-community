@@ -203,6 +203,7 @@ function WorkspacePaymentRows({ token, recent, query, autoOpen, heading }: { tok
       <Details fields={[
         [t("Merchant reference"), selected.merchant_reference],
         [t("Platform reference"), selected.id],
+        [t("Site"), selected.site_id || t("Merchant only")],
         [t("Amount"), money(selected.amount_minor, selected.currency)],
         [t("Quoted merchant fee"), <OrderQuote quote={selected.quote} currency={selected.currency} />],
         ...(!memberPortal ? [[t("Status"), <PaymentStatusBadge payment={selected} />] as [string, React.ReactNode]] : []),

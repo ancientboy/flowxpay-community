@@ -22,7 +22,7 @@ const fieldNotes: Record<string, Text> = {
   "Content-Type": ["Send application/json.", "使用 application/json。"],
   id: ["ID returned by FlowXPay.", "FlowXPay 返回的订单或退款 ID。"],
   merchant_reference: ["Your exact order reference.", "商户的原始订单号，按完整值匹配。"],
-  site_id: ["Omit to use your default site.", "省略时使用默认站点。"],
+  site_id: ["Optional. Omit for merchant-only attribution, even with one site. When supplied, it must match the authorized route or payout account. Keep the original value or omission on retry.", "可选。省略时仅归商户，即使只有一个站点。传入时须匹配已授权的代收路由或代付账户。重试保留首次的值或省略状态。"],
   amount_minor: ["Integer in minor units, e.g. 24900 = INR 249.00.", "最小货币单位的整数，例如 24900 = INR 249.00。"],
   market: ["Read from capabilities.", "从可用支付能力获取。"],
   currency: ["Match the market and payment method.", "与市场及支付方式组合匹配。"],
@@ -42,6 +42,10 @@ const intro: Text = [
 const coverage: Text = [
   "Scoped sandbox keys can submit payout drafts, request settlement and replay failed notifications. Approvals remain in the workspace.",
   "获授权的沙盒密钥可创建代付草稿、提交结算申请和重投失败通知。审批在工作台完成。",
+];
+const siteAttribution: Text = [
+  "Sites are optional for collections and payout drafts. Omit site_id to keep the order at merchant level, even if there is only one site. Supply it to include the order in that site’s reports.",
+  "代收和代付草稿都可省略 site_id。省略时订单仅归商户，即使商户只有一个站点。需要计入站点报表时，传入对应的 site_id。",
 ];
 const signing: Text = [
   "Sandbox writes use a Bearer key and idempotency. For merchants enrolled in sandbox request signing, all merchant POST requests also require an Ed25519 signature. Webhooks use a separate HMAC key.",
@@ -178,7 +182,7 @@ export function MerchantDocs() {
           <DownloadSimple size={17} aria-hidden="true" />{t("Download OpenAPI")}
         </button></div>
       </div>
-      <p>{choose(coverage, zh)}</p><p className="muted">{choose(intro, zh)}</p><p className="muted">{choose(signing, zh)}</p>
+      <p>{choose(coverage, zh)}</p><p>{choose(siteAttribution, zh)}</p><p className="muted">{choose(intro, zh)}</p><p className="muted">{choose(signing, zh)}</p>
       <nav className="guide-jumps" aria-label={zh ? "本页目录" : "On this page"}>
         <button className="text-button" onClick={() => { if (signingBlock.current) { signingBlock.current.open = true; signingBlock.current.querySelector("summary")?.focus(); } }}>{zh ? "请求签名" : "Request signing"}</button>
         <button className="text-button" onClick={() => jumpToEndpoint("create-payment")}>{zh ? "代收" : "Collections"}</button>

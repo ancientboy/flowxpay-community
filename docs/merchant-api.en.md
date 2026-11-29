@@ -25,7 +25,11 @@ Read the allowed market, currency and method combinations from `payments` or the
 
 ## 2. Create a payment and open checkout
 
-Send amounts as integers in the currency’s minor unit. For example, `amount_minor: 24900` means INR 249.00. Store a unique `merchant_reference` and `Idempotency-Key` for each order. To use a non-default site, pass the `site_id` returned by the capabilities endpoint.
+Send amounts as integers in the currency’s minor unit. For example, `amount_minor: 24900` means INR 249.00. Store a unique `merchant_reference` and `Idempotency-Key` for each order.
+
+**Sites are optional.** No extra site setup is required for merchant-only orders. Omit `site_id` from a collection or payout draft to attribute it only to the authenticated merchant, even when it has one site. Fees and settlement follow the actual channel account.
+
+For site-level collections, choose an enabled method from `GET /v1/capabilities` under `sites[].payments` and send that site's `id`. Payout drafts still require `account_id`. To attribute one to a site, include the site assigned to that payout account. Foreign sites and mismatched products or accounts are rejected. On retries, keep the original idempotency key and the original site value or omission. Use the top-level `site_id` for reporting. The collection field `route_snapshot.site_id` identifies the routing configuration.
 
 ```sh
 curl -sS -X POST "${FLOWXPAY_BASE_URL}/v1/payments" \

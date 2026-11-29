@@ -405,6 +405,23 @@
                         }
                       }
                     },
+                    "key_access": {
+                      "type": "object",
+                      "properties": {
+                        "account_id": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "enum": [
+                            "collection",
+                            "payout"
+                          ]
+                        },
+                        "allow_write": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
                     "request_signing_required": {
                       "type": "boolean",
                       "description": "Whether payment creation and refunds require Ed25519 request signatures."
@@ -425,7 +442,7 @@
                       }
                     },
                     "payments": {
-                      "description": "Eligible payment methods for the default site.",
+                      "description": "Eligible merchant-level collection methods for this credential when site_id is omitted.",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Capability"
@@ -2160,7 +2177,7 @@
                 "maximum": 999999999999
               },
               "site_id": {
-                "description": "Omit to use the merchant's default site.",
+                "description": "Optional order attribution. Omit for merchant-only attribution even with one site. Supply an authorized site for this capability to attribute the order to that site.",
                 "$ref": "#/components/schemas/Reference"
               }
             }
@@ -2193,6 +2210,7 @@
             "const": "sandbox"
           },
           "site_id": {
+            "description": "Site configuration used for routing. Use the order's top-level site_id for reporting.",
             "$ref": "#/components/schemas/Reference"
           },
           "account_id": {
@@ -2532,6 +2550,10 @@
           "amount_minor"
         ],
         "properties": {
+          "site_id": {
+            "description": "Optional. Omit for merchant-only attribution or supply the site assigned to this payout account.",
+            "$ref": "#/components/schemas/Reference"
+          },
           "merchant_reference": {
             "$ref": "#/components/schemas/Reference"
           },

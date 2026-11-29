@@ -59,7 +59,7 @@ var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,80}$`)
 
 const paymentColumns = `id, merchant_id, merchant_reference, market, currency, method,
 amount_minor, status, route, request_hash, created_at, expires_at, paid_at,
-channel_action, failure_code, channel_reference, route_snapshot, COALESCE(route_snapshot->>'site_id',''), pricing_snapshot->'quote'`
+channel_action, failure_code, channel_reference, route_snapshot, COALESCE(site_id,''), pricing_snapshot->'quote'`
 
 type scanner interface {
 	Scan(...any) error
@@ -190,7 +190,7 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 	if !errors.Is(err, sql.ErrNoRows) {
 		return p, collectionRoute{}, false, err
 	}
-	route, err := selectCollectionRoute(ctx, tx, merchantID, request)
+	route, err := selectCollectionRoute(ctx, tx, merchantID, request, account)
 	if err != nil {
 		if errors.Is(err, errSiteUnavailable) || errors.Is(err, errMethodUnavailable) {
 			// Account changes must not prevent concurrent replays of an already reserved payment.
@@ -219,11 +219,11 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 		id := newResourceID(paymentPrefix)
 		p, err = readPayment(tx.QueryRowContext(ctx, `
 			INSERT INTO payments (id, merchant_id, merchant_reference, idempotency_key, request_hash,
-				market, currency, method, amount_minor, status, route, route_snapshot, pricing_snapshot, failure_code, next_check_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_confirmation',$10,$11,$12,'channel_confirmation_pending',now()+interval '5 seconds')
+				market, currency, method, amount_minor, status, route, route_snapshot, pricing_snapshot, failure_code, next_check_at,site_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_confirmation',$10,$11,$12,'channel_confirmation_pending',now()+interval '5 seconds',nullif($13,''))
 			ON CONFLICT DO NOTHING RETURNING `+paymentColumns,
 			id, merchantID, request.MerchantReference, key, hash,
-			request.Market, request.Currency, request.Method, request.AmountMinor, route.Provider, snapshot, pricingJSON))
+			request.Market, request.Currency, request.Method, request.AmountMinor, route.Provider, snapshot, pricingJSON, request.SiteID))
 		if !errors.Is(err, sql.ErrNoRows) {
 			break
 		}

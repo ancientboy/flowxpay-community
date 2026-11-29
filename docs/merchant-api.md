@@ -25,7 +25,11 @@ curl -sS "${FLOWXPAY_BASE_URL}/v1/capabilities" \
 
 ## 2. 创建代收订单并打开收银台
 
-金额使用最小货币单位的整数。例如 `amount_minor: 24900` 表示 INR 249.00。每笔业务订单保存唯一的 `merchant_reference` 和 `Idempotency-Key`。使用非默认站点时，按 OpenAPI 传入从能力查询获取的 `site_id`。
+金额使用最小货币单位的整数。例如 `amount_minor: 24900` 表示 INR 249.00。每笔业务订单保存唯一的 `merchant_reference` 和 `Idempotency-Key`。
+
+**站点可选。** 只按商户接入时无需另建站点。代收和代付草稿省略 `site_id`，订单仅归密钥对应的商户，即使商户只有一个站点。金额、手续费和结算仍按实际通道账户处理。
+
+按站点统计代收时，从 `GET /v1/capabilities` 的 `sites[].payments` 选择已启用的方式，并传对应的站点 `id`。代付请求仍须传 `account_id`，可另传该账户所属的 `site_id`。跨商户或与产品、账户不匹配的站点会被拒绝。重试须保留原幂等键和首次的站点值或省略状态。统计时以订单顶层的 `site_id` 为准。代收的 `route_snapshot.site_id` 记录通道路由配置。
 
 ```sh
 curl -sS -X POST "${FLOWXPAY_BASE_URL}/v1/payments" \

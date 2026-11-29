@@ -198,7 +198,7 @@ func TestSandboxPayouts(t *testing.T) {
 		return call(handler, "POST", "/v1/payouts/"+id+"/"+action, token, "", "", nil)
 	}
 	draft := func(token, key, ref, account, recipient, currency string, amount int64) *httptest.ResponseRecorder {
-		body, _ := json.Marshal(payoutRequest{ref, account, recipient, currency, amount})
+		body, _ := json.Marshal(payoutRequest{Reference: ref, AccountID: account, RecipientID: recipient, Currency: currency, AmountMinor: amount})
 		return call(firstRoutes, "POST", "/v1/payouts", token, key, string(body), nil)
 	}
 	balance := func(account string, available, reserved int64) {

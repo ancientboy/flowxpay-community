@@ -31,6 +31,7 @@ type payout struct {
 }
 
 type payoutRequest struct {
+	SiteID      string `json:"site_id,omitempty"`
 	Reference   string `json:"merchant_reference"`
 	AccountID   string `json:"account_id"`
 	RecipientID string `json:"recipient_id"`
@@ -41,14 +42,14 @@ type payoutRequest struct {
 const payoutColumns = `
 	id, merchant_id, merchant_reference, account_id, recipient_id, recipient_type, currency, amount_minor,
 	status, created_by, COALESCE(reviewed_by,''), reviewed_at, channel_reference, transfer_reference,
-	failure_code, created_at, updated_at, check_attempts, request_key, pricing_snapshot->'quote', COALESCE(pricing_snapshot->>'channel_id','')`
+	failure_code, created_at, updated_at, check_attempts, request_key, pricing_snapshot->'quote', COALESCE(pricing_snapshot->>'channel_id',''),coalesce(site_id,'')`
 
 func readPayout(row scanner) (payout, error) {
 	var p payout
 	var quote []byte
 	err := row.Scan(&p.ID, &p.merchantID, &p.Reference, &p.AccountID, &p.RecipientID, &p.RecipientType,
 		&p.Currency, &p.AmountMinor, &p.Status, &p.CreatedBy, &p.ReviewedBy, &p.ReviewedAt,
-		&p.ChannelReference, &p.TransferReference, &p.FailureCode, &p.CreatedAt, &p.UpdatedAt, &p.checkAttempts, &p.requestKey, &quote, &p.PlatformChannelID)
+		&p.ChannelReference, &p.TransferReference, &p.FailureCode, &p.CreatedAt, &p.UpdatedAt, &p.checkAttempts, &p.requestKey, &quote, &p.PlatformChannelID, &p.SiteID)
 	if err == nil && quote != nil {
 		err = json.Unmarshal(quote, &p.Quote)
 	}
@@ -172,7 +173,7 @@ func createPayout(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) 
 		fail(w, 403, "key_product_denied", "The payout account is outside the key permissions.")
 		return 0, nil, nil
 	}
-	if !clientID.MatchString(input.Reference) || !clientID.MatchString(input.AccountID) ||
+	if (input.SiteID != "" && !clientID.MatchString(input.SiteID)) || !clientID.MatchString(input.Reference) || !clientID.MatchString(input.AccountID) ||
 		!clientID.MatchString(input.RecipientID) || input.AmountMinor < 1 || input.AmountMinor > 999999999999 ||
 		(input.Currency != "USD" && input.Currency != "BRL" && input.Currency != "INR") {
 		fail(w, http.StatusBadRequest, "invalid_payout", "Supply a reference, payout account, recipient, currency and positive amount in minor units.")
@@ -202,8 +203,8 @@ func createPayout(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) 
 		SELECT c.provider,c.platform_channel_id,b.recipient_type
 		FROM sandbox_payout_accounts b JOIN sandbox_channel_accounts c ON c.id=b.account_id AND c.merchant_id=b.merchant_id
 		JOIN sandbox_payout_recipients r ON r.merchant_id=b.merchant_id AND r.recipient_type=b.recipient_type
-		WHERE b.merchant_id=$1 AND b.account_id=$2 AND r.id=$3 AND b.currency=$4 AND c.enabled AND $5<=b.max_payout_minor
-		FOR SHARE OF c`, m.MerchantID, input.AccountID, input.RecipientID, input.Currency, input.AmountMinor).
+		WHERE b.merchant_id=$1 AND b.account_id=$2 AND r.id=$3 AND b.currency=$4 AND c.enabled AND $5<=b.max_payout_minor AND ($6='' OR c.site_id=$6)
+		FOR SHARE OF c`, m.MerchantID, input.AccountID, input.RecipientID, input.Currency, input.AmountMinor, input.SiteID).
 		Scan(&provider, &channel, &recipientType)
 	if err == nil {
 		err = lockEnabledPlatformChannel(ctx, tx, channel)
@@ -230,10 +231,10 @@ func createPayout(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) 
 		id := newResourceID(payoutPrefix)
 		p, err := readPayout(tx.QueryRowContext(ctx, `
 			INSERT INTO sandbox_payouts (id,merchant_id,merchant_reference,request_key,account_id,recipient_id,recipient_type,
-				currency,amount_minor,status,created_by,channel_reference,pricing_snapshot)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',$10,$11,$12)
+				currency,amount_minor,status,created_by,channel_reference,pricing_snapshot,site_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',$10,$11,$12,nullif($13,''))
 			ON CONFLICT DO NOTHING RETURNING `+payoutColumns,
-			id, m.MerchantID, input.Reference, key, input.AccountID, input.RecipientID, recipientType, input.Currency, input.AmountMinor, m.ID, "sim_"+id, pricingJSON))
+			id, m.MerchantID, input.Reference, key, input.AccountID, input.RecipientID, recipientType, input.Currency, input.AmountMinor, m.ID, "sim_"+id, pricingJSON, input.SiteID))
 		if !errors.Is(err, sql.ErrNoRows) {
 			if err == nil {
 				w.Header().Set("Location", "/v1/payouts/"+p.ID)

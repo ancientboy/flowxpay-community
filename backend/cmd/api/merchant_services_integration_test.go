@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -82,6 +84,32 @@ func TestMerchantServiceIsolationAndReplay(t *testing.T) {
 	var delivered bool
 	if err := f.db.QueryRow("SELECT delivered_at IS NOT NULL AND state='delivered' AND attempts=7 FROM collection_outbox WHERE id='svc-event'").Scan(&delivered); err != nil || !delivered || hits.Load() != 2 {
 		t.Fatal("manual replay retry cycle did not deliver", err)
+	}
+	type deliveryEvidence struct {
+		Attempt int    `json:"attempt"`
+		Status  int    `json:"http_status"`
+		Outcome string `json:"outcome"`
+	}
+	type deliveryRecord struct {
+		Recent []deliveryEvidence `json:"recent_attempts"`
+	}
+	var merchantDelivery []deliveryRecord
+	read := f.call(0, "GET", service+"webhooks?id=svc-event", token, "", "")
+	read.expect(t, 200)
+	if err := json.Unmarshal([]byte(read.body), &merchantDelivery); err != nil || len(merchantDelivery) != 1 {
+		t.Fatalf("merchant delivery evidence missing: %v", err)
+	}
+	trace := f.call(1, "GET", "/sandbox/ops/order-timeline/payout/"+id, f.ops, "", "")
+	trace.expect(t, 200)
+	var timeline struct {
+		Notifications []deliveryRecord `json:"notifications"`
+	}
+	if err := json.Unmarshal([]byte(trace.body), &timeline); err != nil || len(timeline.Notifications) != 1 {
+		t.Fatalf("operator evidence missing: %v", err)
+	}
+	want := []deliveryEvidence{{7, 204, "acknowledged"}, {6, 503, "http_error"}}
+	if !reflect.DeepEqual(merchantDelivery[0].Recent, want) || !reflect.DeepEqual(timeline.Notifications[0].Recent, want) {
+		t.Fatalf("unexpected attempt histories: %+v / %+v", merchantDelivery, timeline.Notifications)
 	}
 	other := f.call(0, "POST", "/sandbox/ops/merchants/M20029/api-keys", f.ops, "", `{"label":"foreign service","service":{"member_id":"control-other","payouts":true}}`)
 	other.expect(t, 404) // only an operator from this merchant can be bound

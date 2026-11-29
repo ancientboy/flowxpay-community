@@ -579,6 +579,18 @@ paths:
                       type: string
                     attempts:
                       type: integer
+                    recent_attempts:
+                      type: array
+                      maxItems: 10
+                      description: Newest recorded attempts first. Historical events can have an empty list.
+                      items:
+                        type: object
+                        required: [attempt, finished_at, outcome, http_status]
+                        properties:
+                          attempt: {type: integer, minimum: 1}
+                          finished_at: {type: string, format: date-time}
+                          outcome: {type: string, enum: [acknowledged, http_error, timeout, transport_error, request_error]}
+                          http_status: {type: [integer, 'null'], minimum: 100, maximum: 999}
                     delivered_at:
                       type:
                       - string

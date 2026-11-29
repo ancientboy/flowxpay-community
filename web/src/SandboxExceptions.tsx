@@ -14,7 +14,7 @@ export function SandboxExceptions({ token, merchant, openOrder }: {token: string
   const state = useWorkspaceData<Item[]>(platformAPI + "/order-exceptions?" + new URLSearchParams({merchant}), token);
   const title = zh ? "待核查订单与账单" : "Orders and statements to investigate";
   const labels = zh ? ["待办","商户","订单 / 凭证","原单或账单金额","记录时间"] : ["Issue","Merchant","Order / evidence","Order or statement amount","Recorded"];
-  const reasons: Record<string,string> = {failed:"投递失败",pending:"待投递",unconfigured:"未配置通知地址",missing:"未匹配订单",ambiguous:"匹配到多单",amount_mismatch:"金额不符",status_mismatch:"状态不符"};
+  const reasons: Record<string,string> = {failed:"投递失败",pending:"待投递",unconfigured:"未配置通知地址",missing:"未匹配订单",ambiguous:"匹配到多单",net_amount_mismatch:"净额与毛额减手续费不符",amount_mismatch:"金额不符",status_mismatch:"状态不符"};
   return <section className="workspace-panel"><div className="heading"><h2>{title}</h2>
     <button type="button" className="secondary" onClick={state.reload}>{zh ? "刷新" : "Refresh"}</button></div>
     <LoadState label={title} state={state}>{items => items.length ? <>

@@ -80,6 +80,11 @@ var webhookClient = &http.Client{
 
 const maxWebhookAttempts = 5
 
+// Both merchant delivery queries and the operator timeline use the same bounded evidence.
+const recentWebhookAttempts = `(SELECT coalesce(json_agg(a ORDER BY a.attempt DESC),'[]')
+ FROM (SELECT attempt,finished_at,outcome,http_status FROM merchant_webhook_attempts
+ WHERE event_id=o.id ORDER BY attempt DESC LIMIT 10) a)`
+
 func (s *server) deliverWebhook(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -102,7 +107,12 @@ func (s *server) deliverWebhook(ctx context.Context) error {
 	state := "failed"
 	if len(s.events.webhookRoot) > 0 && destination == s.events.destinations[merchant] && localWebhookURL(destination) {
 		attempts++
-		if s.sendWebhook(ctx, destination, merchant, id, payload) {
+		outcome, status := s.sendWebhook(ctx, destination, merchant, id, payload)
+		if _, err = tx.ExecContext(ctx, `INSERT INTO merchant_webhook_attempts(event_id,attempt,outcome,http_status)
+            VALUES($1,$2,$3,NULLIF($4::integer,0))`, id, attempts, outcome, status); err != nil {
+			return err
+		}
+		if outcome == "acknowledged" {
 			state = "delivered"
 		} else if attempts-retryStart < maxWebhookAttempts {
 			state = "pending"
@@ -118,10 +128,10 @@ func (s *server) deliverWebhook(ctx context.Context) error {
 	return tx.Commit()
 }
 
-func (s *server) sendWebhook(ctx context.Context, destination, merchant, id string, payload []byte) bool {
+func (s *server) sendWebhook(ctx context.Context, destination, merchant, id string, payload []byte) (string, int) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, destination, bytes.NewReader(payload))
 	if err != nil {
-		return false
+		return "request_error", 0
 	}
 	stamp := strconv.FormatInt(time.Now().Unix(), 10)
 	key := deriveEventKey(s.events.webhookRoot, "webhook", merchant)
@@ -131,8 +141,15 @@ func (s *server) sendWebhook(ctx context.Context, destination, merchant, id stri
 	request.Header.Set("FlowXPay-Signature", hex.EncodeToString(eventMAC(key, stamp, merchant, payload)))
 	response, err := webhookClient.Do(request)
 	if err != nil {
-		return false
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return "timeout", 0
+		}
+		return "transport_error", 0
 	}
 	response.Body.Close()
-	return response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices
+	if response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices {
+		return "acknowledged", response.StatusCode
+	}
+	return "http_error", response.StatusCode
 }

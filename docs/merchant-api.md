@@ -77,6 +77,8 @@ curl -sS -X POST "${FLOWXPAY_BASE_URL}/v1/payments" \
 
 沙盒终态事件包括 `payment.succeeded/failed`、`refund.succeeded/failed`、`payout.succeeded/failed/rejected`，斜线后的每个状态代表一种独立事件。每个投递周期最多尝试五次 HTTP 请求。先修复本机接收端，再重投原事件；保留事件号、原始正文及累计尝试次数。收到 202 表示已入队，最终签收以投递记录为准。
 
+查询通知时，`recent_attempts` 按倒序返回最近十条已记录的投递结果，包含序号、时间、结果类型及实际收到的 HTTP 状态码。超时或连接错误时状态码为空。升级前的尝试保留累计次数，历史明细可能为空。通知超时表示未取得签收证据，订单结果请查原单。
+
 [Python SDK](../sdk/flowxpay.py) · [Node.js SDK](../sdk/flowxpay.mjs) · [调用与签名示例](../sdk/README.md)。超时后用原幂等键和原请求体重试。开通逐笔签名的商户，服务端 POST 同样需要 Ed25519 签名。本版使用模拟资金。
 
 ## 3. 验证 FlowXPay Webhook

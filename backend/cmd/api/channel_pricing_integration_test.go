@@ -183,6 +183,29 @@ func TestChannelRatesCollectionSwitchAndHistory(t *testing.T) {
 		fees[0]["estimated_margin_minor"] != float64(45) || fees[0]["statement_status"] != "matched_settled" {
 		t.Fatalf("collection pricing/report mismatch: %+v", fees)
 	}
+	// A second matched order with an inconsistent statement net must still reach the operator.
+	diffOrder := makePayment(0, f.legacy, "net-difference", "net-difference").object(t, 201)
+	f.call(0, "POST", "/sandbox"+diffOrder["checkout_path"].(string)+"/confirm", "", "", `{"confirm":true}`).expect(t, 200)
+	var diffReference string
+	if err := f.db.QueryRow("SELECT channel_reference FROM payments WHERE id=$1", diffOrder["id"]).Scan(&diffReference); err != nil {
+		t.Fatal(err)
+	}
+	row := strings.NewReplacer("priced-collection-batch", "net-batch", "priced-collection-row", "net-row", channelReference, diffReference, "10081", "10080").Replace(base)
+	f.call(0, "POST", statementPath, f.admin, "", row).expect(t, 201)
+	checkQueue := func(want bool) {
+		result := f.call(0, "GET", "/sandbox/ops/order-exceptions?merchant=M10028", f.observer, "", "")
+		result.expect(t, 200)
+		if strings.Contains(result.body, "net_amount_mismatch") != want {
+			t.Fatalf("net mismatch queue: %s", result.body)
+		}
+	}
+	checkQueue(true)
+	action := controlWorkspace + "/settlement/" + account + "/INR/entries/net-row/actions"
+	f.call(0, "POST", action, f.admin, "", `{"action":"acknowledge","note":"fixture","expected_revision":0}`).expect(t, 200)
+	checkQueue(false)
+	f.call(0, "POST", action, f.admin, "", `{"action":"reopen","note":"fixture","expected_revision":1}`).expect(t, 200)
+	checkQueue(true)
+
 	observerFees := pricingRows(t, f.call(0, "GET", feesPath, f.observer, "", ""))
 	if observerFees[0]["cost"] != nil || observerFees[0]["estimated_margin_minor"] != nil {
 		t.Fatal("viewer role saw upstream costs")

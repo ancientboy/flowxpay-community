@@ -50,7 +50,9 @@ export function readDemo<T>(path: string, init: RequestInit): T {
     if (id === "pout_demo_86024") {
       trace.callbacks = [{ id: "demo-cb-86024", received_at: "2026-11-28T09:50:00Z", outcome: "applied" }];
       trace.notifications = [{ id: "demo-notice-86024", created_at: "2026-11-28T09:50:00Z",
-        event_type: "payout.succeeded", state: "delivered", attempts: 2, delivered_at: "2026-11-28T09:50:08Z" }];
+        event_type: "payout.succeeded", state: "delivered", attempts: 2, delivered_at: "2026-11-28T09:50:08Z",
+        recent_attempts: [{attempt: 2, finished_at: "2026-11-28T09:50:08Z", outcome: "acknowledged", http_status: 204},
+          {attempt: 1, finished_at: "2026-11-28T09:50:04Z", outcome: "http_error", http_status: 503}] }];
     }
     return trace as T;
   }

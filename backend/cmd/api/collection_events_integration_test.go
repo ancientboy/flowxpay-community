@@ -436,7 +436,7 @@ func TestSandboxWebhookBoundary(t *testing.T) {
 	}))
 	defer redirect.Close()
 	app := server{events: eventConfig{webhookRoot: bytes.Repeat([]byte("w"), 32)}}
-	if app.sendWebhook(t.Context(), redirect.URL+"/start", "M10028", "evt", []byte("{}")) || redirectFollowed.Load() {
+	if outcome, code := app.sendWebhook(t.Context(), redirect.URL+"/start", "M10028", "evt", []byte("{}")); outcome != "http_error" || code < 300 || code >= 400 || redirectFollowed.Load() {
 		t.Fatal("webhook followed a redirect")
 	}
 	conn, err := webhookClient.Transport.(*http.Transport).DialContext(t.Context(), "tcp", "192.0.2.1:80")

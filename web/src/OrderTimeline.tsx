@@ -6,7 +6,8 @@ export interface OrderTrace {
   created_at: string; status: string; account_id?: string; channel_id?: string; route_change_id?: string; fallback_from?: string;
   reviewed_at?: string; submitted_at?: string; paid_at?: string;
   callbacks: { id: string; received_at: string; outcome: string; replay_conflict_at?: string }[];
-  notifications: { id: string; created_at: string; event_type?: string; state: string; attempts: number; delivered_at?: string }[];
+  notifications: { id: string; created_at: string; event_type?: string; state: string; attempts: number; delivered_at?: string;
+    recent_attempts?: {attempt: number; finished_at: string; outcome: string; http_status: number | null}[] }[];
 }
 
 export function OrderTimeline({ id, payout, token }: { id: string; payout: boolean; token: string }) {
@@ -46,6 +47,12 @@ export function OrderTimeline({ id, payout, token }: { id: string; payout: boole
         let details = (notice.event_type ? notice.event_type + " · " : "") + l("当前投递状态：", "Current delivery status: ") + status + " · " + l("尝试次数 ", "Attempts ") + notice.attempts + " · " + notice.id;
         if (notice.state === "delivered" && !notice.delivered_at) details += " · " + l("签收时间未记录", "Acknowledgement time unavailable");
         add("notice-" + notice.id, notice.created_at, l("平台生成商户通知", "Merchant notification created"), details);
+        for (const attempt of notice.recent_attempts ?? []) {
+          const reasons: Record<string, string> = {timeout: l("请求超时", "Request timed out"), transport_error: l("连接失败", "Transport error"), request_error: l("请求构建失败", "Request setup failed")};
+          const result = attempt.http_status != null ? "HTTP " + attempt.http_status : (reasons[attempt.outcome] ?? attempt.outcome);
+          add("attempt-" + notice.id + "-" + attempt.attempt, attempt.finished_at,
+            l("通知投递 #", "Delivery attempt #") + attempt.attempt + " · " + result, notice.id);
+        }
         add("ack-" + notice.id, notice.delivered_at, l("商户通知端点返回成功", "Merchant endpoint acknowledged delivery"), notice.id);
       }
       events.sort((a,b) => Date.parse(a.at) - Date.parse(b.at));

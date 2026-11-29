@@ -16,12 +16,13 @@ type timelineCallback struct {
 	Conflict *time.Time `json:"replay_conflict_at,omitempty"`
 }
 type timelineNotice struct {
-	EventType string     `json:"event_type,omitempty"`
-	ID        string     `json:"id"`
-	Created   time.Time  `json:"created_at"`
-	State     string     `json:"state"`
-	Attempts  int        `json:"attempts"`
-	Delivered *time.Time `json:"delivered_at,omitempty"`
+	RecentAttempts json.RawMessage `json:"recent_attempts"`
+	EventType      string          `json:"event_type,omitempty"`
+	ID             string          `json:"id"`
+	Created        time.Time       `json:"created_at"`
+	State          string          `json:"state"`
+	Attempts       int             `json:"attempts"`
+	Delivered      *time.Time      `json:"delivered_at,omitempty"`
 }
 type orderTrace struct {
 	FallbackFrom string             `json:"fallback_from,omitempty"`
@@ -91,10 +92,10 @@ func (s *server) orderTimeline(w http.ResponseWriter, r *http.Request, _ [32]byt
 		memberStorageError(w)
 		return
 	}
-	trace.Notices, err = readPlatformRows(ctx, tx, `SELECT id,created_at,state,attempts,delivered_at,payload
-		FROM collection_outbox`+filter+`ORDER BY created_at DESC,id DESC LIMIT 20`, func(rows *sql.Rows, n *timelineNotice) error {
+	trace.Notices, err = readPlatformRows(ctx, tx, `SELECT id,created_at,state,attempts,delivered_at,payload,`+recentWebhookAttempts+`
+		FROM collection_outbox o`+filter+`ORDER BY created_at DESC,id DESC LIMIT 20`, func(rows *sql.Rows, n *timelineNotice) error {
 		var payload []byte
-		if err := rows.Scan(&n.ID, &n.Created, &n.State, &n.Attempts, &n.Delivered, &payload); err != nil {
+		if err := rows.Scan(&n.ID, &n.Created, &n.State, &n.Attempts, &n.Delivered, &payload, &n.RecentAttempts); err != nil {
 			return err
 		}
 		var event businessEvent

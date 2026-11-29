@@ -77,6 +77,8 @@ Use the ID of an active operator belonging to the merchant. Omit unneeded permis
 
 Sandbox notification types are `payment.succeeded/failed`, `refund.succeeded/failed`, and `payout.succeeded/failed/rejected` (each suffix is a separate event). Each delivery cycle permits up to five HTTP attempts. Replay preserves the original event ID, bytes and lifetime attempt count. Fix the receiver before replaying. A queued event is not a delivery acknowledgement.
 
+Delivery queries return up to ten recorded attempts in `recent_attempts`, newest first. Each includes the attempt number, timestamp, outcome and observed HTTP status. Timeouts and transport errors have a null HTTP status. Events predating this change retain their attempt count and may have no detailed history. Check the original order for its payment outcome.
+
 [Python SDK](../sdk/flowxpay.py) · [Node.js SDK](../sdk/flowxpay.mjs) · [Examples and signing](../sdk/README.md). Use your original request body and key after a timeout. Service POST requests also require Ed25519 signatures when merchant request signing is enabled. All service transactions in this edition use simulated funds.
 
 ## 3. Verify sandbox webhooks

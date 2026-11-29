@@ -158,3 +158,11 @@ In a self-hosted sandbox a merchant administrator can issue or revoke a dedicate
 - `/v1/insights/webhooks` accepts `order_id`, event `id` and `state` and returns recorded attempts. Replay requires a separate service credential.
 
 Balance and recovery results page at 100 entries. Pass a non-null `next_cursor` as `after` with the same filters.
+
+### Self-service transaction keys (self-hosted community sandbox)
+
+In merchant details, operations enables a channel account, a direction and the permitted access. Payout access also requires an active operator belonging to that merchant. Merchant administrators open **Integration → API keys → Generate transaction key**, enter a purpose and choose one enabled account and direction. Issue separate keys per application. Save the secret when it is first displayed.
+
+A transaction key can query orders for its authorized account. Write access enables collection creation or payout drafts. Existing signature, idempotency and payout approval rules apply. Inspect `key_access` in `GET /v1/capabilities` for the account, direction and write permission. Financial and recovery integrations use separate read-only insight keys.
+
+Rotate a merchant-managed key from its details. Both credentials work for up to 24 hours. Last authentication records successful bearer authentication at minute granularity. Retire the old credential once the replacement is in use. Revocation applies to subsequent requests. Withdrawing a product grant disables all keys issued under it. Granting the product again requires new credentials. Merchant administrators can revoke platform-issued credentials; operations handles their replacement.

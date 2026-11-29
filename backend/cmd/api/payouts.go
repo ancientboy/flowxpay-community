@@ -168,6 +168,10 @@ func createPayout(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) 
 	if !parseJSON(w, r, &input) {
 		return 0, nil, nil
 	}
+	if account := scopeAccount(r); account != "" && input.AccountID != account {
+		fail(w, 403, "key_product_denied", "The payout account is outside the key permissions.")
+		return 0, nil, nil
+	}
 	if !clientID.MatchString(input.Reference) || !clientID.MatchString(input.AccountID) ||
 		!clientID.MatchString(input.RecipientID) || input.AmountMinor < 1 || input.AmountMinor > 999999999999 ||
 		(input.Currency != "USD" && input.Currency != "BRL" && input.Currency != "INR") {
@@ -256,14 +260,14 @@ func listPayouts(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (
 	}
 	return listScopedRows(r, tx, m.MerchantID, "SELECT "+payoutColumns+`
 		FROM sandbox_payouts WHERE merchant_id=$1
-		  AND ($2='' OR merchant_reference=$2)
+		  AND ($4='' OR account_id=$4) AND ($2='' OR merchant_reference=$2)
 		  AND ($3='' OR id=$3 OR merchant_reference=$3)
-		ORDER BY created_at DESC,id DESC LIMIT 100`, readPayout, ref, search)
+		ORDER BY created_at DESC,id DESC LIMIT 100`, readPayout, ref, search, scopeAccount(r))
 }
 
 func getPayout(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
 	p, err := readPayout(tx.QueryRowContext(r.Context(), "SELECT "+payoutColumns+
-		" FROM sandbox_payouts WHERE merchant_id=$1 AND id=$2", m.MerchantID, r.PathValue("id")))
+		" FROM sandbox_payouts WHERE merchant_id=$1 AND id=$2 AND ($3='' OR account_id=$3)", m.MerchantID, r.PathValue("id"), scopeAccount(r)))
 	return http.StatusOK, p, err
 }
 

@@ -183,8 +183,8 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
         </div>}
         {channelTab === "rates" ? <MerchantRates token={token} siteRouting={capabilities.siteRouting} /> : <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}
       </>}
-      {page === "API keys" && !production && member.role === "admin" && <InsightKeys token={token}/>}
       {page === "API keys" && member.role === "admin" && <APIKeys token={token} environment={environment} />}
+      {page === "API keys" && !production && member.role === "admin" && <InsightKeys token={token}/>}
       {page === "API documentation" && <MerchantDocs />}
       {page === "Collection routing" && <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}
       {environment==="Production" && page==="API keys" && member.role==="admin" && <MerchantEvents token={token}/>}

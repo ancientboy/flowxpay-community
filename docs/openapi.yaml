@@ -323,6 +323,7 @@ paths:
                       type: string
                     created_at:
                       type: string
+                    last_used_at: {type: [string, 'null'], format: date-time}
                     revoked_at:
                       type:
                       - string
@@ -530,6 +531,12 @@ paths:
                       payouts: {type: boolean}
                       settlements: {type: boolean}
                       webhooks: {type: boolean}
+                  key_access:
+                    type: object
+                    properties:
+                      account_id: {type: string}
+                      direction: {enum: [collection, payout]}
+                      allow_write: {type: boolean}
                   request_signing_required: { type: boolean, description: Whether payment creation and refunds require Ed25519 request signatures. }
                   merchant:
                     type: object
@@ -1279,6 +1286,124 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /sandbox/workspace/api-keys/products:
+    servers: [{ url: / }]
+    get:
+      operationId: listSelfKeyProducts
+      summary: List current product grants available to this merchant administrator
+      security: [{ WorkspaceSession: [] }]
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/SelfKeyGrant'}}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /sandbox/workspace/api-keys/self-service:
+    servers: [{ url: / }]
+    post:
+      operationId: issueSelfServiceKey
+      summary: Issue a transaction credential within an active product grant
+      security: [{ WorkspaceSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label, grant_id]
+              properties:
+                label: {type: string, minLength: 1, maxLength: 100}
+                grant_id: {type: string}
+                allow_write: {type: boolean, default: false}
+      responses:
+        '201':
+          description: Successful result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssuedWorkspaceAPIKey'}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /sandbox/ops/merchants/{merchant}/key-grants:
+    servers: [{ url: / }]
+    parameters:
+      - {in: path, name: merchant, required: true, schema: {type: string}}
+    get:
+      operationId: listMerchantKeyGrants
+      summary: List current product authorizations
+      security: [{ PlatformSession: [] }]
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/SelfKeyGrant'}}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: enableMerchantKeyGrant
+      summary: Authorize issuance for one assigned product account and direction
+      security: [{ PlatformSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_id, direction]
+              properties:
+                account_id: {type: string}
+                direction: {enum: [collection, payout]}
+                operator_id: {type: string, description: Active merchant operator required for payout access.}
+                allow_write: {type: boolean, default: false}
+      responses:
+        '201':
+          description: Successful result
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /sandbox/ops/merchants/{merchant}/key-grants/{id}/disable:
+    servers: [{ url: / }]
+    parameters:
+      - {in: path, name: merchant, required: true, schema: {type: string}}
+      - { $ref: '#/components/parameters/WorkspaceControlID' }
+    post:
+      operationId: withdrawMerchantKeyGrant
+      summary: Withdraw this grant and disable all associated credentials
+      security: [{ PlatformSession: [] }]
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /sandbox/workspace/api-keys:
     servers: [{ url: / }]
     get:
@@ -1314,7 +1439,7 @@ paths:
       security: [{ WorkspaceSession: [] }]
       summary: Rotate an active merchant-managed key (admin)
       description: >
-        Atomically retires the current key and returns a replacement secret once.
+        Returns a replacement secret once. Set overlap to true for a 24-hour transition. Omitting overlap immediately retires the old key.
         Omit the label to retain the current label. Platform-issued keys are managed by platform operators.
       requestBody:
         content:
@@ -1323,6 +1448,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                overlap: { type: boolean, default: false }
                 label: { type: string, minLength: 1, maxLength: 100 }
       responses:
         '201':
@@ -1343,7 +1469,7 @@ paths:
     post:
       operationId: revokeWorkspaceAPIKey
       security: [{ WorkspaceSession: [] }]
-      summary: Revoke a merchant-managed key (admin)
+      summary: Revoke any transaction key owned by this merchant (admin)
       description: Repeating a revocation returns the original retirement metadata.
       responses:
         '200':
@@ -2048,7 +2174,7 @@ paths:
     servers: [{ url: / }]
     post:
       operationId: revokePlatformKey
-      summary: Revoke a platform-issued key for this merchant
+      summary: Revoke a transaction key for this merchant
       security: [{ PlatformSession: [] }]
       description: Requires the platform operator role.
       parameters:
@@ -3794,12 +3920,30 @@ components:
       required: [label]
       properties:
         label: { type: string, minLength: 1, maxLength: 100 }
+    SelfKeyGrant:
+      type: object
+      required: [id, account_id, direction, allow_write, active]
+      properties:
+        id: {type: string}
+        account_id: {type: string}
+        direction: {enum: [collection, payout]}
+        operator_id: {type: string}
+        provider: {type: string}
+        allow_write: {type: boolean}
+        active: {type: boolean}
     WorkspaceAPIKey:
       type: object
       required: [id, label, legacy, platform]
       properties:
         id: { $ref: '#/components/schemas/Reference' }
         label: { type: string }
+        grant_id: {type: string}
+        product_account: {type: string}
+        direction: {enum: [collection, payout]}
+        grant_active: {type: boolean}
+        allow_write: {type: boolean}
+        expires_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
         legacy: { type: boolean }
         platform: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -3813,7 +3957,7 @@ components:
         - type: object
           required: [secret]
           properties:
-            secret: { type: string, pattern: '^fxk_[a-f0-9]{64}$' }
+            secret: { type: string, pattern: '^fx[kt]_[a-f0-9]{64}$' }
     CollectionRouteChangeRequest:
       type: object
       additionalProperties: false

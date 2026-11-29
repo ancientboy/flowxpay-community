@@ -36,7 +36,7 @@ func evidenceJSON(r *http.Request, tx *sql.Tx, query string, args ...any) (int, 
 
 func listInsightKeys(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
 	return evidenceJSON(r, tx, `SELECT coalesce(json_agg(k ORDER BY created_at DESC),'[]') FROM
- (SELECT id,label,created_at,created_by,revoked_at FROM sandbox_insight_keys WHERE merchant_id=$1) k`, m.MerchantID)
+ (SELECT id,label,created_at,created_by,revoked_at,last_used_at FROM sandbox_insight_keys WHERE merchant_id=$1) k`, m.MerchantID)
 }
 func issueInsightKey(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
 	var body struct {
@@ -80,9 +80,10 @@ func (s *server) insight(next platformHandler) http.HandlerFunc {
 			return
 		}
 		defer tx.Rollback()
-		var merchant string
-		err = tx.QueryRowContext(r.Context(), `SELECT k.merchant_id FROM sandbox_insight_keys k JOIN merchant_members m
-  ON (m.merchant_id,m.id)=(k.merchant_id,k.created_by) WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='admin'`, digest[:]).Scan(&merchant)
+		var merchant, keyID string
+		var lastUsed *time.Time
+		err = tx.QueryRowContext(r.Context(), `SELECT k.merchant_id,k.id,k.last_used_at FROM sandbox_insight_keys k JOIN merchant_members m
+  ON (m.merchant_id,m.id)=(k.merchant_id,k.created_by) WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='admin'`, digest[:]).Scan(&merchant, &keyID, &lastUsed)
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "inactive_insight_key", "Inactive insight key.")
 			return
@@ -102,6 +103,17 @@ func (s *server) insight(next platformHandler) http.HandlerFunc {
 			return
 		}
 		if status != 0 {
+			if err := tx.Commit(); err != nil {
+				memberStorageError(w)
+				return
+			}
+			if lastUsed == nil || time.Since(*lastUsed) >= time.Minute {
+				_, err = s.db.ExecContext(r.Context(), `UPDATE sandbox_insight_keys SET last_used_at=clock_timestamp() WHERE id=$1 AND revoked_at IS NULL AND (last_used_at IS NULL OR last_used_at<now()-interval '1 minute')`, keyID)
+				if err != nil {
+					memberStorageError(w)
+					return
+				}
+			}
 			respond(w, status, data)
 		}
 	}

@@ -214,7 +214,7 @@ func TestPlatformMerchantOnboarding(t *testing.T) {
 		t.Fatal("password authentication changed merchant scope")
 	}
 	keyPath := platformMerchantPath + "/" + merchant + "/api-keys"
-	f.call(0, "POST", controlWorkspace+"/api-keys/"+keyID+"/revoke", admin, "", "").expect(t, http.StatusForbidden)
+	f.call(0, "POST", controlWorkspace+"/api-keys/"+keyID+"/revoke", admin, "", "").expect(t, http.StatusOK)
 	f.call(0, "POST", platformMerchantPath+"/M20029/api-keys/"+keyID+"/revoke", f.ops, "", "").expect(t, http.StatusNotFound)
 	f.call(0, "POST", keyPath+"/"+keyID+"/revoke", f.ops, "", "").expect(t, http.StatusOK)
 	f.call(0, "GET", "/v1/capabilities", secret, "", "").expect(t, http.StatusUnauthorized)

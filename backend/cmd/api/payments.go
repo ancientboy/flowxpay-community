@@ -139,6 +139,8 @@ func (s *server) createPayment(w http.ResponseWriter, r *http.Request, merchant 
 	hash := hex.EncodeToString(sum[:])
 	p, route, created, err := s.reservePayment(r, merchant.ID, key, hash, request)
 	switch {
+	case errors.Is(err, errKeyProduct):
+		fail(w, 403, "key_product_denied", "The requested account or product is outside the key permissions.")
 	case errors.Is(err, errSiteUnavailable):
 		fail(w, http.StatusNotFound, "site_not_found", "Site not found.")
 	case errors.Is(err, errMethodUnavailable):
@@ -164,6 +166,8 @@ func (s *server) createPayment(w http.ResponseWriter, r *http.Request, merchant 
 	}
 }
 
+var errKeyProduct = errors.New("product not granted")
+
 func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, request paymentRequest) (payment, collectionRoute, bool, error) {
 	ctx := r.Context()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -171,9 +175,16 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 		return payment{}, collectionRoute{}, false, err
 	}
 	defer tx.Rollback()
+	account := scopeAccount(r)
+	if err = lockSelfScope(r, tx, merchantID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = errKeyProduct
+		}
+		return payment{}, collectionRoute{}, false, err
+	}
 	lookup := func() (payment, error) {
 		return readPayment(tx.QueryRowContext(ctx, "SELECT "+paymentColumns+
-			" FROM payments WHERE merchant_id=$1 AND idempotency_key=$2", merchantID, key))
+			" FROM payments WHERE merchant_id=$1 AND idempotency_key=$2 AND ($3='' OR route_snapshot->>'account_id'=$3)", merchantID, key, account))
 	}
 	p, err := lookup()
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -188,6 +199,9 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 			}
 		}
 		return payment{}, route, false, err
+	}
+	if account != "" && route.AccountID != account {
+		return payment{}, route, false, errKeyProduct
 	}
 	snapshot, err := json.Marshal(route)
 	if err != nil {
@@ -236,7 +250,7 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 
 func (s *server) getPayment(w http.ResponseWriter, r *http.Request, merchant sandboxMerchant) {
 	p, err := readPayment(s.db.QueryRowContext(r.Context(), "SELECT "+paymentColumns+
-		" FROM payments WHERE id=$1 AND merchant_id=$2", r.PathValue("id"), merchant.ID))
+		" FROM payments WHERE id=$1 AND merchant_id=$2 AND ($3='' OR route_snapshot->>'account_id'=$3)", r.PathValue("id"), merchant.ID, scopeAccount(r)))
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, http.StatusNotFound, "payment_not_found", "Payment not found.")
 		return
@@ -254,10 +268,10 @@ func (s *server) listPayments(w http.ResponseWriter, r *http.Request, merchant s
 		fail(w, http.StatusBadRequest, "invalid_merchant_reference", "Supply a valid merchant reference.")
 		return
 	}
-	query := "SELECT " + paymentColumns + " FROM payments WHERE merchant_id=$1"
-	args := []any{merchant.ID}
+	query := "SELECT " + paymentColumns + " FROM payments WHERE merchant_id=$1 AND ($2='' OR route_snapshot->>'account_id'=$2)"
+	args := []any{merchant.ID, scopeAccount(r)}
 	if reference != "" {
-		query += " AND merchant_reference=$2"
+		query += " AND merchant_reference=$3"
 		args = append(args, reference)
 	}
 	rows, err := s.db.QueryContext(r.Context(), query+" ORDER BY created_at DESC, id DESC LIMIT 100", args...)

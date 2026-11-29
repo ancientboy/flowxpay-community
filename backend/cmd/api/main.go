@@ -134,9 +134,16 @@ func (s *server) authorize(next merchantHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if ok && token != "" && len(r.Header.Values("Authorization")) == 1 {
-			merchant, err := s.apiKeyMerchant(r.Context(), token)
+			merchant, scope, err := s.apiKeyMerchant(r.Context(), token)
 			switch {
 			case err == nil:
+				if scope.ID != "" {
+					if !scope.permits(r.Pattern) {
+						fail(w, 403, "key_scope_denied", "This operation is outside the key permissions.")
+						return
+					}
+					r = withKeyScope(r, scope)
+				}
 				next(w, r, merchant)
 				return
 			case !errors.Is(err, sql.ErrNoRows):

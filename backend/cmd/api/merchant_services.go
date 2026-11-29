@@ -28,7 +28,7 @@ func (s *server) registerMerchantServices(mux *http.ServeMux) {
 func (s *server) service(scope string, next memberHandler) http.HandlerFunc {
 	run := func(w http.ResponseWriter, r *http.Request, merchant sandboxMerchant) {
 		digest, ok := authTokenDigest(strings.TrimPrefix(singleRequestHeader(r, "Authorization"), "Bearer "), apiKeyPrefix)
-		if !ok {
+		if !ok && scopeOf(r).ID == "" {
 			fail(w, 403, "service_scope_required", "A scoped platform-issued API key is required.")
 			return
 		}
@@ -40,12 +40,20 @@ func (s *server) service(scope string, next memberHandler) http.HandlerFunc {
 		defer tx.Rollback()
 		var m member
 		var key string
-		err = tx.QueryRowContext(r.Context(), `SELECT m.id,m.merchant_id,k.id FROM merchant_service_grants g
+		if scoped := scopeOf(r); scoped.ID != "" {
+			err = lockSelfScope(r, tx, merchant.ID)
+			if err == nil {
+				err = tx.QueryRowContext(r.Context(), "SELECT id,merchant_id FROM merchant_members WHERE merchant_id=$1 AND id=$2 AND role='operator' AND disabled_at IS NULL FOR SHARE", merchant.ID, scoped.Operator).Scan(&m.ID, &m.MerchantID)
+			}
+			key = scoped.ID
+		} else {
+			err = tx.QueryRowContext(r.Context(), `SELECT m.id,m.merchant_id,k.id FROM merchant_service_grants g
 			JOIN merchant_api_keys k ON (k.merchant_id,k.id)=(g.merchant_id,g.key_id)
 			JOIN merchant_members m ON (m.merchant_id,m.id)=(g.merchant_id,g.member_id)
-			WHERE k.key_hash=$1 AND k.merchant_id=$2 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='operator'
+			WHERE k.key_hash=$1 AND k.merchant_id=$2 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>clock_timestamp()) AND m.disabled_at IS NULL AND m.role='operator'
 			AND CASE $3::text WHEN 'payouts' THEN g.payouts WHEN 'settlements' THEN g.settlements WHEN 'webhooks' THEN g.webhooks ELSE false END
 			FOR SHARE OF k,g,m`, digest[:], merchant.ID, scope).Scan(&m.ID, &m.MerchantID, &key)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 403, "service_scope_required", "The key has no active permission for this service.")
 			return
@@ -145,7 +153,7 @@ func (s *server) servicePermissions(r *http.Request, merchant string) (map[strin
 	err := s.db.QueryRowContext(r.Context(), `SELECT g.payouts,g.settlements,g.webhooks FROM merchant_service_grants g
 		JOIN merchant_api_keys k ON (k.merchant_id,k.id)=(g.merchant_id,g.key_id)
 		JOIN merchant_members m ON (m.merchant_id,m.id)=(g.merchant_id,g.member_id)
-		WHERE k.merchant_id=$1 AND k.key_hash=$2 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='operator'`, merchant, digest[:]).Scan(&g.Payouts, &g.Settlements, &g.Webhooks)
+		WHERE k.merchant_id=$1 AND k.key_hash=$2 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>clock_timestamp()) AND m.disabled_at IS NULL AND m.role='operator'`, merchant, digest[:]).Scan(&g.Payouts, &g.Settlements, &g.Webhooks)
 	if errors.Is(err, sql.ErrNoRows) {
 		return permissions, nil
 	}

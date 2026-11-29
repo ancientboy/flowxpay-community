@@ -187,12 +187,12 @@ func TestSandboxPlatformAPIKeyLifecycle(t *testing.T) {
 		f.call(0, "POST", keys, token, "", `{"label":"Forbidden"}`).expect(t, 401)
 	}
 	f.call(0, "POST", keys, f.observer, "", `{"label":"Forbidden"}`).expect(t, 403)
-	f.call(0, "POST", keys+"/legacy_M10028/revoke", f.ops, "", "").expect(t, 403)
+	f.call(0, "POST", keys+"/legacy_M10028/revoke", f.observer, "", "").expect(t, 403)
 	// Keys issued by the pre-existing merchant workspace continue to authenticate.
 	previous, previousDigest := newAuthToken(apiKeyPrefix)
 	f.exec(t, `INSERT INTO merchant_api_keys (id,merchant_id,label,key_hash,created_at,created_by)
  VALUES ('prior-key','M10028','Prior key',$1,now(),'control-admin')`, previousDigest[:])
-	f.call(0, "POST", keys+"/prior-key/revoke", f.ops, "", "").expect(t, 403)
+	f.call(0, "POST", keys+"/prior-key/revoke", f.observer, "", "").expect(t, 403)
 	capabilities(previous, 200)
 	created := workspaceRaceWinner(t, raceWorkspaceControl(func(i int) controlsResult {
 		return f.call(i, "POST", keys, f.ops, "", `{"label":" Shipments "}`)
@@ -212,7 +212,7 @@ func TestSandboxPlatformAPIKeyLifecycle(t *testing.T) {
 	}
 	f.call(0, "GET", metadata, secret, "", "").expect(t, 401)
 	f.call(0, "POST", metadata+"/"+id+"/rotate", f.admin, "", "").expect(t, 403)
-	f.call(0, "POST", metadata+"/"+id+"/revoke", f.admin, "", "").expect(t, 403)
+	f.call(0, "POST", metadata+"/"+id+"/revoke", f.viewer, "", "").expect(t, 403)
 	f.call(0, "POST", keys+"/"+id+"/revoke", f.observer, "", "").expect(t, 403)
 	foreign := f.call(1, "GET", metadata, f.otherMerchant, "", "")
 	foreign.expect(t, 200)

@@ -301,6 +301,8 @@ dialog:has(> .payment-detail) { padding-top: 0; }
 .workspace-drawer .workspace-feedback { padding-inline: 0; }
 .workspace-drawer .workspace-feedback .detail-actions { margin-top: 12px; }
 .workspace-fields { display: grid; gap: 9px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.workspace-fields .key-form-field { display: grid; gap: 6px; min-width: 0; }
+.workspace-fields .key-form-field :is(input:not([type=checkbox]),select) { width: 100%; min-width: 0; }
 .workspace-fields > :is(input, select), .result-section > input { width: 100%; }
 .form-options, .result-section {
   padding: 12px;

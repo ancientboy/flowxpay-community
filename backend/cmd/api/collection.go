@@ -116,6 +116,7 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 		fail(w, http.StatusServiceUnavailable, "payment_store_unavailable", "Unable to read payment capabilities.")
 		return
 	}
+	visibleSites := sites[:0]
 	for i := range sites {
 		site := &sites[i]
 		configured := make(map[capability]bool)
@@ -124,12 +125,22 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 				configured[account.capability] = true
 			}
 		}
+		visibleAccounts := site.Accounts[:0]
 		for _, account := range site.Accounts {
+			if scope := scopeOf(r); scope.ID != "" && (scope.Direction != "collection" || scope.Account != account.AccountID) {
+				continue
+			}
+			visibleAccounts = append(visibleAccounts, account)
 			if account.Enabled && (account.routed || (!account.standby && !configured[account.capability])) {
 				site.Payments = appendCapability(site.Payments, account.capability)
 			}
 		}
+		site.Accounts = visibleAccounts
+		if scopeAccount(r) == "" || len(visibleAccounts) > 0 {
+			visibleSites = append(visibleSites, *site)
+		}
 	}
+	sites = visibleSites
 	if len(sites) > 0 && sites[0].Default {
 		options = sites[0].Payments
 	}
@@ -138,13 +149,20 @@ func (s *server) capabilities(w http.ResponseWriter, r *http.Request, merchant s
 		memberStorageError(w)
 		return
 	}
-	respond(w, http.StatusOK, map[string]any{
+	if scopeOf(r).Direction == "payout" {
+		permissions["payouts"] = true
+	}
+	result := map[string]any{
 		"service_permissions": permissions,
 		"environment":         "sandbox", "capability_version": capabilityVersion,
 		"merchant": map[string]string{"id": merchant.ID, "name": merchant.Name},
 		"payments": options, "sites": sites,
 		"request_signing_required": len(s.requestKeys[merchant.ID]) != 0,
-	})
+	}
+	if scope := scopeOf(r); scope.ID != "" {
+		result["key_access"] = map[string]any{"account_id": scope.Account, "direction": scope.Direction, "allow_write": scope.Write}
+	}
+	respond(w, http.StatusOK, result)
 }
 
 func appendCapability(options []capability, value capability) []capability {

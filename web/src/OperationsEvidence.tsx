@@ -48,6 +48,7 @@ type Key = {
   id: string;
   label: string;
   created_at?: string;
+  last_used_at?: string;
   revoked_at?: string;
 };
 export function InsightKeys({ token }: { token: string }) {
@@ -148,6 +149,7 @@ export function InsightKeys({ token }: { token: string }) {
                   </span>
                   <div className="evidence-key-info">
                     <strong>{k.label}</strong>
+                    <small>{t("最近使用", "Last used")} · {k.last_used_at ? dateTime(k.last_used_at) : "—"}</small>
                     {k.created_at && (
                       <small>
                         {t("签发于", "Issued")} {dateTime(k.created_at)}

@@ -34,6 +34,11 @@ func (s *server) registerPlatformOperations(mux *http.ServeMux) {
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes", s.platformOperation(true, true, submitPlatformRoute))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/approve", s.platformOperation(true, true, approvePlatformRoute))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/cancel", s.platformOperation(true, true, cancelPlatformRoute))
+	mux.HandleFunc("GET /sandbox/ops/merchants/{merchant}/key-grants", s.platformOperation(false, true, func(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, _, merchant string) (int, any, error) {
+		return listKeyGrants(r, tx, merchant, true)
+	}))
+	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/key-grants", s.platformOperation(true, true, saveKeyGrant))
+	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/key-grants/{id}/disable", s.platformOperation(true, true, removeKeyGrant))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/api-keys", s.platformOperation(true, true, issuePlatformKey))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/api-keys/{id}/revoke", s.platformOperation(true, true, revokePlatformKey))
 }

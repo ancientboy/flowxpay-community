@@ -1,3 +1,4 @@
+import {GrantSettings} from "./KeyGrants";
 import {ChannelCycle,type Cycle} from "./ChannelCycle";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./api";
@@ -450,15 +451,16 @@ export function PlatformOperations({ session, merchant, merchantName, task, site
           </WorkspaceTable>
         </section>
         </>}
+        {!productionOperations && <GrantSettings key={merchant} path={base+scoped+"/key-grants"} token={session.token} accounts={eligible} editable={canWrite}/>}
         <section className="workspace-panel platform-control-panel">
           <div className="heading panel-heading"><h2>{t("API keys")}</h2>
             {canWrite && <button className="primary" onClick={() => setAction({ type: "issue" })}>{t("Create key")}</button>}
           </div>
           <WorkspaceTable label={t("API keys")} columns={[t("Key"), t("Status"), t("Created by"), t("Retired by"), ...(canWrite ? [t("Action")] : [])]}>
             {data.keys?.map(key => <tr key={key.id}>
-              <td>{t(key.label)}<span className="resource-id account-id muted">{key.id}</span></td><td>{t(key.revoked_at ? "Retired" : "Active")}</td>
+              <td>{t(key.label)}<span className="resource-id account-id muted">{key.id}</span></td><td>{key.revoked_at?t("Retired"):key.expires_at?(Date.parse(key.expires_at)<=Date.now()?(locale==="zh-CN"?"已到期":"Expired"):(locale==="zh-CN"?"换钥过渡中":"Rotation in progress")):key.grant_id&&!key.grant_active?t("Disabled"):t("Active")}</td>
               <td>{key.created_by ?? "—"}</td><td>{key.revoked_by ?? "—"}</td>
-              {canWrite && <td>{key.platform && !key.revoked_at && <button className="secondary danger"
+              {canWrite && <td>{(!productionOperations || key.platform) && !key.revoked_at && <button className="secondary danger"
                 onClick={() => setAction({ type: "revoke", key })}>{t("Revoke key")}</button>}</td>}
             </tr>)}
           </WorkspaceTable>

@@ -55,5 +55,4 @@ ALTER TABLE merchant_api_keys ADD CONSTRAINT api_key_actors CHECK (
     OR (key_hash IS NOT NULL AND created_at IS NOT NULL AND num_nonnulls(created_by, platform_created_by) = 1))
     AND (revoked_at IS NULL) = (num_nonnulls(revoked_by, platform_revoked_by) = 0)
     AND num_nonnulls(revoked_by, platform_revoked_by) <= 1
-    AND (platform_revoked_by IS NULL OR platform_created_by IS NOT NULL)
 );

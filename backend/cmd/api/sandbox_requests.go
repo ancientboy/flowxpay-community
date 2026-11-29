@@ -140,11 +140,14 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 		if available < n {
 			return reject(409, "insufficient_eligible_balance")
 		}
-		_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor-$3 where merchant_id=$1 and account_id=$2 and currency=$4", m, q.Account, n, q.Currency)
+		e = tx.QueryRowContext(ctx, `insert into sandbox_settlement_requests(merchant_id,account_id,currency,request_key,source_minor,requested_currency,network,recipient,payout_pool_reserved,phase)values($1,$2,$3,$4,$5,$6,$7,$8,$9,'requested')returning id`, m, q.Account, q.Currency, q.Key, n, q.Dest, q.Network, q.Recipient, poolReserved).Scan(&id)
 		if e != nil {
 			return 0, nil, e
 		}
-		e = tx.QueryRowContext(ctx, `insert into sandbox_settlement_requests(merchant_id,account_id,currency,request_key,source_minor,requested_currency,network,recipient,payout_pool_reserved,phase)values($1,$2,$3,$4,$5,$6,$7,$8,$9,'requested')returning id`, m, q.Account, q.Currency, q.Key, n, q.Dest, q.Network, q.Recipient, poolReserved).Scan(&id)
+		if e = journalSource(ctx, tx, "settlement_pool_reserved", id); e != nil {
+			return 0, nil, e
+		}
+		_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor-$3 where merchant_id=$1 and account_id=$2 and currency=$4", m, q.Account, n, q.Currency)
 		if e != nil {
 			return 0, nil, e
 		}
@@ -197,6 +200,9 @@ func sandboxRequests(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, 
 			}
 			if phase == "paying" || phase == "confirmed" || phase == "cancelled" || len(strings.TrimSpace(q.Reason)) == 0 || len(q.Reason) > 300 {
 				return reject(409, "settlement_state_conflict")
+			}
+			if e = journalSource(ctx, tx, "settlement_pool_released", id); e != nil {
+				return 0, nil, e
 			}
 			_, e = tx.ExecContext(ctx, "update sandbox_payout_accounts set available_minor=available_minor+$3 where merchant_id=$1 and account_id=$2 and $4 and currency=$5", m, a, n, poolReserved, c)
 			if e != nil {

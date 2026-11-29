@@ -152,6 +152,7 @@ func (s *server) authorize(next merchantHandler) http.HandlerFunc {
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	s.registerMerchantServices(mux)
+	s.registerEvidence(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.PingContext(r.Context()); err != nil {
 			fail(w, http.StatusServiceUnavailable, "database_unavailable", "The sandbox database is unavailable.")

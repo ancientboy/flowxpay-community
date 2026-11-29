@@ -1,3 +1,4 @@
+import { EvidencePanel } from "./OperationsEvidence";
 import { SandboxExceptions } from "./SandboxExceptions";
 import { OrderTimeline } from "./OrderTimeline";
 import { elapsedTime } from "./OrderContext";
@@ -262,6 +263,7 @@ function PlatformReports({ session, merchant, page, selectMerchant, configure, t
         </div>
       </div>
     </section>}
+    {!productionOperations && (page === "Overview" || page === "Platform finance") && <EvidencePanel merchant={merchant} merchants={data.merchants} token={session.token} user={session.user} operator={session.role === "operator"} journal={page === "Platform finance"} />}
     {page === "Overview" && !productionOperations && <SandboxExceptions key={merchant} token={session.token} merchant={merchant} openOrder={openOrders} />}
     {page === "Overview" && productionOperations && <OrderRiskOverview token={session.token}
       openPending={currency => openOrders({direction:"payout", currency, pending:true})}

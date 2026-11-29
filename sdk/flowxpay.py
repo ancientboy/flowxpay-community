@@ -55,6 +55,15 @@ class FlowXPay:
         finally:
             connection.close()
 
+    def balance_journal(self, **query):
+        return self.request("/v1/insights/balances", query=query)
+
+    def recovery(self, **query):
+        return self.request("/v1/insights/recovery", query=query)
+
+    def delivery_evidence(self, **query):
+        return self.request("/v1/insights/webhooks", query=query)
+
     def capabilities(self):
         return self.request("/v1/capabilities")
 

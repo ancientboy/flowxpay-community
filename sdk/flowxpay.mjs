@@ -43,6 +43,9 @@ export class FlowXPay {
     return result;
   }
 
+  balanceJournal(query = {}) { return this.request("/v1/insights/balances", { query }); }
+  recovery(query = {}) { return this.request("/v1/insights/recovery", { query }); }
+  deliveryEvidence(query = {}) { return this.request("/v1/insights/webhooks", { query }); }
   capabilities() { return this.request("/v1/capabilities"); }
   payment(id) { return this.request("/v1/payments/" + encodeURIComponent(id)); }
   createPayment(body, key) { return this.request("/v1/payments", { body, key }); }

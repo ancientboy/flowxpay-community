@@ -148,3 +148,13 @@ def verify_event(headers, raw, secret, merchant):
 ```
 
 Commit the event ID under a unique constraint in the same transaction as your order update. Return HTTP 2xx after commit, including for an already committed delivery. Redirects and other responses do not acknowledge delivery. Retry delays are 10 seconds, 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours, 6 hours and 12 hours. A crash can cause repeat deliveries. An event recorded before configuration, or exhausted after retries, can be manually redelivered under its original event ID. Reconfiguration never silently redirects previously queued events to a different URL.
+
+## Read-only finance, support and AI queries
+
+In a self-hosted sandbox a merchant administrator can issue or revoke a dedicated insight credential under API keys. Store its one-time secret on your server. Its three GET routes are scoped to the issuing merchant. Revocation, disabling the issuer or removing their administrator role blocks subsequent requests.
+
+- `/v1/insights/balances` lists accounts. With `account` and `currency` it returns the journal. An optional UTC `day` selects a period. Use `reference` to narrow the supporting rows to an original payout or settlement; totals still cover the account and period. Opening, movement, closing and live arrays contain decimal minor-unit strings in the order available payout pool, reserved payout pool, settlement holds. Reconcile each separately. A settlement hold can draw from the payout pool. Check `has_payout_pool`, `coverage_start` and `coverage`; out-of-coverage or future periods have null interval totals. Older accounts start with a verified migration opening.
+- `/v1/insights/recovery` lists original orders and refunds by `mode=manual` or `automatic`, including last/next check, stop reason and owner. Search by `id` to include resolved records. The operator overview also supports claims, notes and releases; internal notes stay in that workspace.
+- `/v1/insights/webhooks` accepts `order_id`, event `id` and `state` and returns recorded attempts. Replay requires a separate service credential.
+
+Balance and recovery results page at 100 entries. Pass a non-null `next_cursor` as `after` with the same filters.

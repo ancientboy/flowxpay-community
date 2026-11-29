@@ -27,6 +27,25 @@ export function readDemo<T>(path: string, init: RequestInit): T {
 
   const query = url.searchParams;
   const reference = query.get("reference");
+  if (endpoint === workspace + "/api-keys/insights") return [] as T;
+  const evidence = endpoint.match(/^\/sandbox\/ops\/merchants\/([^/]+)\/(recovery|balance-journal)$/);
+  if (evidence) {
+    const merchant = evidence[1];
+    if (evidence[2] === "recovery") {
+      const records = fixtures["/sandbox/ops/dashboard?direction=payout"].payments.filter(p => p.merchant===merchant && p.status==="pending_confirmation")
+        .map(p=>({direction:"payout",subject_id:p.id,order_id:p.id,status:p.status,mode:"manual",reason:"checks_exhausted",owner:null,
+          check_attempts:8,last_check_at:p.created_at,next_check_at:null,history:[]}));
+      return {items:records.filter(r=>(!query.get("mode")||query.get("mode")===r.mode)&&(!query.get("id")||query.get("id")===r.order_id)),next_cursor:null} as T;
+    }
+    const account="demo_"+merchant+"_usd";
+    if(!query.get("account")) return [{account_id:account,currency:"USD"}] as T;
+    const start="2026-11-28T00:00:00Z",day=query.get("day");
+    const before=!!day && day<"2026-11-28", onDay=!day||day==="2026-11-28", future=!!day&&day>new Date().toISOString().slice(0,10);
+    const rows=[{cursor:"1",kind:"pool_opening",reference:account,recorded_at:start,available_delta:"10000",reserved_delta:"0",settlement_held_delta:"0"}];
+    return {account_id:account,currency:"USD",coverage_start:start,coverage:future?"future":before?"before_coverage":onDay?"from_opening":"full_day",
+      opening:before||future?null:["10000","0","0"],movement:before||future?null:["0","0","0"],closing:before||future?null:["10000","0","0"],
+      live:["10000","0","0"],matches_live:true,has_payout_pool:true,entries:onDay?rows.filter(e=>!query.get("reference")||query.get("reference")===e.reference):[],next_cursor:null} as T;
+  }
   if (endpoint === ops + "/order-exceptions") {
     const rows = fixtures["/sandbox/ops/dashboard?direction=payout"].payments.filter(order => order.status === "pending_confirmation"
       && (!query.get("merchant") || order.merchant === query.get("merchant")));

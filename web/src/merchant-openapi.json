@@ -72,6 +72,300 @@
     }
   },
   "paths": {
+    "/insights/balances": {
+      "get": {
+        "operationId": "getInsightsJournal",
+        "summary": "Reconcile account balances and page the journal",
+        "security": [
+          {
+            "InsightKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "day",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference",
+            "description": "Filter supporting entries by original order or settlement ID. Totals still cover the whole account and period.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceJournalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/insights/recovery": {
+      "get": {
+        "operationId": "getInsightsRecovery",
+        "summary": "Read original order recovery and ownership",
+        "security": [
+          {
+            "InsightKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mode",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/insights/webhooks": {
+      "get": {
+        "operationId": "getInsightsDeliveries",
+        "summary": "Read merchant delivery evidence",
+        "security": [
+          {
+            "InsightKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "subject_id": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "recent_attempts": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "description": "Newest recorded attempts first. Historical events can have an empty list.",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "attempt",
+                            "finished_at",
+                            "outcome",
+                            "http_status"
+                          ],
+                          "properties": {
+                            "attempt": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "finished_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "enum": [
+                                "acknowledged",
+                                "http_error",
+                                "timeout",
+                                "transport_error",
+                                "request_error"
+                              ]
+                            },
+                            "http_status": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 100,
+                              "maximum": 999
+                            }
+                          }
+                        }
+                      },
+                      "delivered_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "payment_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "payout_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "subject_id",
+                      "state",
+                      "created_at",
+                      "attempts"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/capabilities": {
       "get": {
         "operationId": "listCapabilities",
@@ -1276,9 +1570,343 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Send the managed sandbox API key in Authorization as a Bearer credential. The API derives the merchant from the key. Enrolled sandbox merchants also sign payment creation and refunds. The original sandbox environment key remains valid until explicitly retired."
+      },
+      "InsightKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Dedicated read-only merchant insight credential."
       }
     },
     "schemas": {
+      "BalanceJournalResult": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account_id": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "account_id",
+                "currency"
+              ]
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "balance_fields": {
+                "type": "array",
+                "const": [
+                  "available_minor",
+                  "payout_reserved_minor",
+                  "settlement_held_minor"
+                ]
+              },
+              "coverage_start": {
+                "type": "string"
+              },
+              "coverage": {
+                "enum": [
+                  "since_opening",
+                  "from_opening",
+                  "before_coverage",
+                  "future",
+                  "through_now",
+                  "full_day"
+                ]
+              },
+              "opening": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Signed minor-unit strings in order: available payout pool, reserved payout pool, settlement holds."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "movement": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Signed minor-unit strings in order: available payout pool, reserved payout pool, settlement holds."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "closing": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Signed minor-unit strings in order: available payout pool, reserved payout pool, settlement holds."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "live": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Signed minor-unit strings in order: available payout pool, reserved payout pool, settlement holds."
+              },
+              "matches_live": {
+                "type": "boolean"
+              },
+              "has_payout_pool": {
+                "type": "boolean"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cursor": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "recorded_at": {
+                      "type": "string"
+                    },
+                    "available_delta": {
+                      "type": "string"
+                    },
+                    "reserved_delta": {
+                      "type": "string"
+                    },
+                    "settlement_held_delta": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cursor",
+                    "reference",
+                    "kind",
+                    "recorded_at",
+                    "available_delta",
+                    "reserved_delta",
+                    "settlement_held_delta"
+                  ]
+                }
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "account_id",
+              "currency",
+              "coverage_start",
+              "coverage",
+              "opening",
+              "movement",
+              "closing",
+              "live",
+              "matches_live",
+              "has_payout_pool",
+              "entries",
+              "next_cursor"
+            ]
+          }
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "RecoveryResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "collection",
+                    "refund",
+                    "payout"
+                  ]
+                },
+                "subject_id": {
+                  "type": "string"
+                },
+                "order_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "amount_minor": {
+                  "type": "integer"
+                },
+                "check_attempts": {
+                  "type": "integer"
+                },
+                "last_check_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "next_check_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "enum": [
+                    "resolved",
+                    "manual",
+                    "automatic"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "owner": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "history": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "string"
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "actor",
+                          "action",
+                          "note",
+                          "recorded_at"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "direction",
+                "subject_id",
+                "order_id",
+                "status",
+                "currency",
+                "amount_minor",
+                "check_attempts",
+                "last_check_at",
+                "next_check_at",
+                "mode",
+                "reason",
+                "owner",
+                "history"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
       "Capability": {
         "type": "object",
         "required": [
@@ -1433,29 +2061,6 @@
           "mock_in_qr",
           "mock_in_unknown"
         ]
-      },
-      "Error": {
-        "type": "object",
-        "required": [
-          "error"
-        ],
-        "properties": {
-          "error": {
-            "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
-            "properties": {
-              "code": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
-              }
-            }
-          }
-        }
       },
       "Payment": {
         "allOf": [

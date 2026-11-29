@@ -328,6 +328,9 @@ func reservePayoutBalance(ctx context.Context, tx *sql.Tx, p payout) (bool, erro
 		}
 		return false, err
 	}
+	if err := journalSource(ctx, tx, "payout_reserved", p.ID); err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE sandbox_payout_accounts SET available_minor=available_minor-$3, reserved_minor=reserved_minor+$3
 		WHERE merchant_id=$1 AND account_id=$2 AND available_minor >= $3 AND max_payout_minor >= $3`,

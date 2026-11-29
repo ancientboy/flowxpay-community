@@ -41,4 +41,6 @@ func TestSandboxSettlementRequestLifecycle(t *testing.T) {
 	step(ops, f.ops, "paying", "", 200)
 	step(ops, f.ops, "cancel", `,"reason":"unknown"`, 409)
 	step(ops, f.ops, "confirm", `,"paid_amount":"0.2","paid_currency":"USDT","transfer_reference":"sandbox-proof","paid_on":"`+time.Now().UTC().Format(time.DateOnly)+`"`, 200)
+	verifyJournalFlows(t, f, id.(string), map[string][3]int64{"settlement_requested": {0, 0, 100}, "settlement_pool_reserved": {-100, 0, 0}, "settlement_confirmed": {0, 0, -100}})
+
 }

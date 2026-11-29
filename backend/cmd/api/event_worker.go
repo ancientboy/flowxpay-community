@@ -108,7 +108,7 @@ func (s *server) reconcilePayment(ctx context.Context) error {
 	route, valid := resolveOriginalRoute(p)
 	if !valid {
 		// Legacy or invalid routes cannot be queried.
-		_, err := tx.ExecContext(ctx, "UPDATE payments SET next_check_at=NULL, check_attempts=$2 WHERE id=$1", p.ID, maxChannelChecks)
+		_, err := tx.ExecContext(ctx, "UPDATE payments SET next_check_at=NULL, check_stop_reason='original_route_unavailable' WHERE id=$1", p.ID)
 		if err != nil {
 			return err
 		}
@@ -121,6 +121,11 @@ func (s *server) reconcilePayment(ctx context.Context) error {
 	result, limited, err := s.lookupOriginal(ctx, tx, channelLookup{p.ID, ref, route, "payment"})
 	if err != nil {
 		return err
+	}
+	if !limited {
+		if _, err = tx.ExecContext(ctx, "UPDATE payments SET last_check_at=clock_timestamp() WHERE id=$1", p.ID); err != nil {
+			return err
+		}
 	}
 	switch {
 	case terminal(result.Status):
@@ -163,6 +168,11 @@ func (s *server) reconcileRefund(ctx context.Context) error {
 	result, limited, err := s.lookupOriginal(ctx, tx, channelLookup{f.ID, f.Reference, f.Route, "refund"})
 	if err != nil {
 		return err
+	}
+	if !limited {
+		if _, err = tx.ExecContext(ctx, "UPDATE sandbox_refunds SET last_check_at=clock_timestamp() WHERE id=$1", f.ID); err != nil {
+			return err
+		}
 	}
 	if terminal(result.Status) {
 		_, err = s.finishRefund(ctx, tx, f, result.Status, callbackFailure(result.Status))

@@ -7,7 +7,7 @@ import { endpoints, errors, eventSample, json, languages, merchantContract, requ
 
 type Schema = {
   $ref?: string; type?: string | (string | null)[]; description?: string; properties?: Record<string, Schema | undefined>; required?: string[];
-  allOf?: Schema[]; anyOf?: Schema[]; oneOf?: Schema[]; items?: Schema; const?: string; enum?: (string | number)[]; pattern?: string; minimum?: number; maximum?: number;
+  allOf?: Schema[]; anyOf?: Schema[]; oneOf?: Schema[]; items?: Schema; const?: string | string[]; enum?: (string | number)[]; pattern?: string; minimum?: number; maximum?: number;
 };
 type Parameter = { name: string; in: string; required?: boolean; description?: string; schema: Schema };
 type Reply = { $ref?: string; description?: string; content?: { "application/json": { schema: Schema } } };
@@ -62,7 +62,7 @@ const webhookFields = [merchantContract.components.schemas.CollectionEvent, merc
 function describe(schema: Schema): string {
   const reference = schema.$ref?.split("/").at(-1);
   if (reference) return describe(schemas[reference]);
-  if (schema.const !== undefined) return schema.const;
+  if (schema.const !== undefined) return Array.isArray(schema.const) ? schema.const.join(", ") : schema.const;
   if (schema.items) return "array · " + describe(schema.items);
   if (schema.anyOf) return schema.anyOf.map(describe).join(" | ");
   return [schema.type || (schema.enum ? "enum" : "object"),
@@ -74,7 +74,7 @@ function bodyRows(schema?: Schema, location = "body"): Parameter[] {
   if (!schema) return [];
   if (schema.$ref) return bodyRows(schemas[schema.$ref.split("/").at(-1)!], location);
   return [
-    ...(schema.allOf?.flatMap(item => bodyRows(item, location)) ?? []),
+    ...([...(schema.allOf ?? []), ...(schema.oneOf ?? [])].flatMap(item => bodyRows(item, location))),
     ...Object.entries(schema.properties ?? {}).flatMap(([name, value]) => value ? [{
       name, in: location, required: schema.required?.includes(name), schema: value,
     }] : []),

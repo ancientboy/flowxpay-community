@@ -139,6 +139,9 @@ func (s *server) reconcilePayout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, "UPDATE sandbox_payouts SET last_check_at=clock_timestamp() WHERE id=$1", p.ID); err != nil {
+		return err
+	}
 	var status string
 	err = tx.QueryRowContext(ctx, `
 		SELECT action FROM sandbox_channel_receipts WHERE account_id=$1 AND subject_id=$2 AND reference=$3`,
@@ -175,6 +178,9 @@ func schedulePayoutCheck(ctx context.Context, tx *sql.Tx, p payout) error {
 // The caller holds the payout row lock. A terminal transition settles its one
 // reservation and records the signed notification payload in the same transaction.
 func (s *server) finishPayout(ctx context.Context, tx *sql.Tx, p payout, status, transfer, failure string) error {
+	if err := journalSource(ctx, tx, "payout_"+status, p.ID); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE sandbox_payout_accounts SET reserved_minor=reserved_minor-$3,
 			available_minor=available_minor+CASE WHEN $4='failed' THEN $3 ELSE 0 END

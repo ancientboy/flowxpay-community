@@ -264,6 +264,8 @@ func TestChannelRatesPayoutSnapshotsAndStatement(t *testing.T) {
 	if final["status"] != "succeeded" || !reflect.DeepEqual(quote, final["quote"]) {
 		t.Fatal("payout settlement changed pricing")
 	}
+	verifyJournalFlows(t, f, id, map[string][3]int64{"payout_reserved": {-10001, 10001, 0}, "payout_succeeded": {0, -10001, 0}})
+
 	statement := fmt.Sprintf(`{"id":"priced-payout-batch","statement_date":%q,"settlement_status":"settled","withdrawal_status":"not_reported","withdrawal_reference":"","entries":[{"id":"priced-payout-row","kind":"payout","channel_reference":%q,"gross_minor":-10001,"fee_minor":133,"net_minor":-10134}]}`, time.Now().UTC().Format("2006-01-02"), first["channel_reference"])
 	f.call(0, "POST", controlWorkspace+"/settlement/"+account+"/USD/batches", f.admin, "", statement).expect(t, 201)
 	fees := pricingRows(t, f.call(0, "GET", "/sandbox/ops/merchants/M10028/order-fees?reference="+id, f.ops, "", ""))

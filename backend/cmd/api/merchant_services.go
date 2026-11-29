@@ -94,8 +94,8 @@ func listServiceWebhooks(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m m
 	err := tx.QueryRowContext(r.Context(), `SELECT coalesce(json_agg(x ORDER BY created_at DESC,id DESC),'[]') FROM
 		(SELECT id,subject_id,payment_id,payout_id,created_at,delivered_at,state,attempts,
          `+recentWebhookAttempts+` AS recent_attempts
-         FROM collection_outbox o WHERE merchant_id=$1 AND ($2='' OR id=$2) AND ($3='' OR state=$3)
-		 ORDER BY created_at DESC,id DESC LIMIT 100)x`, m.MerchantID, r.URL.Query().Get("id"), r.URL.Query().Get("state")).Scan(&data)
+         FROM collection_outbox o WHERE merchant_id=$1 AND ($2='' OR id=$2) AND ($3='' OR state=$3) AND ($4='' OR subject_id=$4 OR payment_id=$4 OR payout_id=$4)
+		 ORDER BY created_at DESC,id DESC LIMIT 100)x`, m.MerchantID, r.URL.Query().Get("id"), r.URL.Query().Get("state"), r.URL.Query().Get("order_id")).Scan(&data)
 	return 200, data, err
 }
 func (s *server) replayServiceWebhook(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {

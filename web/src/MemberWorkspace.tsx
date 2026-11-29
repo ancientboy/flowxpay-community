@@ -1,3 +1,4 @@
+import { InsightKeys } from "./OperationsEvidence";
 import type { IntegrationProduct } from "./integration-product";
 import { MerchantHomeTasks } from "./MerchantHomeTasks";
 import {ProductionFunds} from "./ProductionFunds";
@@ -61,7 +62,7 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
   capabilities: WorkspaceCapabilities;
   endSession?: () => Promise<void>;
   demoLinks?: ReactNode;
-  initialPage?: "Overview" | "API documentation";
+  initialPage?: "Overview" | "API documentation" | "API keys";
   logo: ReactNode;
   token: string;
   member: MemberSession;
@@ -182,6 +183,7 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
         </div>}
         {channelTab === "rates" ? <MerchantRates token={token} siteRouting={capabilities.siteRouting} /> : <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}
       </>}
+      {page === "API keys" && !production && member.role === "admin" && <InsightKeys token={token}/>}
       {page === "API keys" && member.role === "admin" && <APIKeys token={token} environment={environment} />}
       {page === "API documentation" && <MerchantDocs />}
       {page === "Collection routing" && <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}

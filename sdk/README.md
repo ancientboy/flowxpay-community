@@ -24,3 +24,5 @@ console.log(await api.webhooks({ state: "failed" }));
 For Ed25519 request signing, pass a Node `{ merchant, keyId, privateKey }` object (privateKey is an Ed25519 KeyObject) or a Python `(merchant_id, key_id, private_key.sign)` tuple. Each signed call generates a fresh nonce and signs the exact transmitted body. Supply the original idempotency key explicitly to writes. The SDKs make one HTTP request per call. They do not automatically retry money operations. Non-success API replies carry `status` and `code` on the raised API error.
 
 [中文接口指南](../docs/merchant-api.md) · [English API guide](../docs/merchant-api.en.md) · [OpenAPI](../docs/openapi.yaml)
+
+For support or AI queries, instantiate the same client with a dedicated insight key stored in `FLOWXPAY_INSIGHT_KEY`. Python offers `balance_journal(account=..., currency=...)`, `recovery(mode="manual")` and `delivery_evidence(order_id=...)`. Node offers `balanceJournal({account, currency})`, `recovery({mode: "manual"})` and `deliveryEvidence({order_id})`. A non-null `next_cursor` can be passed back as `after` for journal or recovery pagination.

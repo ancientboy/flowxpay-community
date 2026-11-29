@@ -70,6 +70,9 @@ export const endpoints: Endpoint[] = [
   { id: "service-get-payout",title:["Read a payout","查询代付详情"],note:["Read the original platform order.","读取原平台订单。"],method:"get",path:"/service/payouts/{id}",uri:"/service/payouts/EXAMPLE",output:{id:"EXAMPLE",status:"draft"} },
   { id: "service-settlement", title:["Submit a settlement request","提交结算申请"],note:["The request ID and idempotency key must match.","申请 UUID 须与幂等键一致。"],method:"post",path:"/service/settlements",uri:"/service/settlements",idempotency:"88888888-0000-4000-8000-000000000101", body:{action:"submit",request_id:"88888888-0000-4000-8000-000000000101",account_id:"default_M10028_mock_card",currency:"USD",source_minor:"100",destination_currency:"USD",network:"testnet",recipient:"demo-receiver"},output:{result:"EXAMPLE"} },
   { id:"service-settlements", title:["Read settlement requests","查询结算申请"],note:["Use request_id to find the original submission.","使用 request_id 查回原申请。"],method:"get",path:"/service/settlements",uri:"/service/settlements",output:[] },
+  { id:"insight-balances",title:["Reconcile a balance","余额流水复算"],note:["Use a dedicated read-only merchant insight key.","使用商户管理员签发的专用只读查询密钥。"],method:"get",path:"/insights/balances",uri:"/insights/balances",output:[{account_id:"demo_account",currency:"USD"}] },
+  { id:"insight-recovery",title:["Investigate stopped checks","查找停止补查的订单"],note:["Use a dedicated read-only merchant insight key.","使用商户管理员签发的专用只读查询密钥。"],method:"get",path:"/insights/recovery",uri:"/insights/recovery?mode=manual",output:{items:[],next_cursor:null} },
+  { id:"insight-deliveries",title:["Inspect notification evidence","只读查询通知记录"],note:["Use a dedicated read-only merchant insight key.","使用商户管理员签发的专用只读查询密钥。"],method:"get",path:"/insights/webhooks",uri:"/insights/webhooks?order_id=example",output:[] },
   { id:"service-notices",title:["List webhook deliveries","查询通知投递"],note:["Filter by event ID or delivery state.","可按事件 ID 或投递状态筛选。"],method:"get",path:"/service/webhooks",uri:"/service/webhooks?state=failed",output:[] },
   { id:"service-replay",title:["Replay a failed webhook","重投失败通知"],note:["Replay the original event after fixing its receiver.","修复接收端后重投原事件。"],method:"post",path:"/service/webhooks/{id}/replay",uri:"/service/webhooks/EXAMPLE/replay",body:{},idempotency:"demo-replay-1",output:{event_id:"EXAMPLE",state:"pending"} },
 ];
@@ -79,16 +82,17 @@ export type SampleLanguage = typeof languages[number];
 
 export function requestExample(endpoint: Endpoint, language: SampleLanguage) {
   const uri = "/v1" + endpoint.uri;
+  const credential = endpoint.path.startsWith("/insights/") ? "FLOWXPAY_INSIGHT_KEY" : "FLOWXPAY_API_KEY";
   const body = endpoint.body && JSON.stringify(endpoint.body);
   if (language === "cURL") {
-    const lines = ['curl -sS -i "${FLOWXPAY_BASE_URL}' + uri + '"', '  -H "Authorization: Bearer ${FLOWXPAY_API_KEY}"'];
+    const lines = ['curl -sS -i "${FLOWXPAY_BASE_URL}' + uri + '"', '  -H "Authorization: Bearer ${' + credential + '}"'];
     if (body) lines.push("  -H 'Content-Type: application/json'",
       `  -H 'Idempotency-Key: ${endpoint.idempotency}'`, `  --data '${body}'`);
     return lines.join(" \\" + "\n");
   }
   if (language === "Node.js") {
     return [
-      'const base = process.env.FLOWXPAY_BASE_URL;', 'const key = process.env.FLOWXPAY_API_KEY;',
+      'const base = process.env.FLOWXPAY_BASE_URL;', 'const key = process.env.' + credential + ';',
       `const response = await fetch(base + "${uri}", {`,
       `  method: "${endpoint.method.toUpperCase()}",`, '  headers: { Authorization: `Bearer ${key}`,',
       ...(body ? ['    "Content-Type": "application/json",', `    "Idempotency-Key": "${endpoint.idempotency}",`] : []),
@@ -98,7 +102,7 @@ export function requestExample(endpoint: Endpoint, language: SampleLanguage) {
   }
   return [
     'import json, os', 'from urllib.request import Request, urlopen', 'from urllib.error import HTTPError', '',
-    'base = os.environ["FLOWXPAY_BASE_URL"]', 'key = os.environ["FLOWXPAY_API_KEY"]',
+    'base = os.environ["FLOWXPAY_BASE_URL"]', 'key = os.environ["' + credential + '"]',
     'headers = {"Authorization": f"Bearer {key}"}',
     ...(body ? [`headers.update({"Content-Type": "application/json", "Idempotency-Key": "${endpoint.idempotency}"})`] : []),
     `request = Request(base + "${uri}", headers=headers${body ? `, data=json.dumps(${body}).encode("utf-8")` : ""})`,

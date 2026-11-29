@@ -74,6 +74,9 @@ var merchantServices string
 //go:embed 022_webhook_attempts.sql
 var webhookAttempts string
 
+//go:embed 023_operations_evidence.sql
+var operationsEvidence string
+
 // Apply serializes schema initialization and rolls back all changes on failure.
 func Apply(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
@@ -91,7 +94,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(748654830891828731)"); err != nil {
 		return err
 	}
-	for i, migration := range []string{Sandbox, merchantAccess, workspaceAuth, workspaceInventory, collectionRouting, collectionEvents, sandboxPayouts, sandboxSettlement, payoutDispatchLimits, workspaceControls, sandboxChargebacks, platformOperations, platformMerchantOnboarding, platformChannelCreation, siteBusinessDomain, channelPricing, upstreamIntegrations, merchantRequestSignatures, settlementRequests, orderTimeline, merchantServices, webhookAttempts} {
+	for i, migration := range []string{Sandbox, merchantAccess, workspaceAuth, workspaceInventory, collectionRouting, collectionEvents, sandboxPayouts, sandboxSettlement, payoutDispatchLimits, workspaceControls, sandboxChargebacks, platformOperations, platformMerchantOnboarding, platformChannelCreation, siteBusinessDomain, channelPricing, upstreamIntegrations, merchantRequestSignatures, settlementRequests, orderTimeline, merchantServices, webhookAttempts, operationsEvidence} {
 		if _, err := tx.ExecContext(ctx, migration); err != nil {
 			return fmt.Errorf("apply migration %03d: %w", i+1, err)
 		}

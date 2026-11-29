@@ -10,6 +10,8 @@ FlowXPay 是一套面向多国家和地区的开源海外四方支付系统，�
 
 在[代付订单演示](https://ancientboy.github.io/flowxpay-community/?workspace=operator&page=payouts&lang=zh-CN)打开示例单 `DEMO-1128-218`，可以分别看到上游回调、平台生成通知和商户端点返回成功的时间。自部署沙盒的代收与代付详情读取原单记录，历史缺失的时间显示为未记录。
 
+商户管理员可以给 AI 客户端签发专用只读密钥，查询订单补查进度、通知投递记录和分币种余额流水。[商户 MCP 接入指南](docs/merchant-mcp.md)
+
 ## 社区版内置三个模拟市场
 
 | 市场 | 币种 | 沙盒支付方式 |

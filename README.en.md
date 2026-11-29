@@ -18,6 +18,8 @@ Open sample order `DEMO-1128-218` in the [payout demo](https://ancientboy.github
 
 The video follows one Brazilian order from creation through QR checkout and payment confirmation. To explore the other markets locally, select a different payment method when creating a collection order. All three markets use simulated transactions.
 
+Merchants can connect an AI client with a dedicated read-only key to inspect order recovery, notification delivery and balance journals by currency. [Merchant MCP setup](docs/merchant-mcp.md#english-setup)
+
 ## Quick start
 
 Start Docker Engine 28 or later with Compose v2, then run:

@@ -95,12 +95,13 @@ def check(document):
             else:
                 method, path, handler = match.groups()
             if path.startswith(("/v1/", settlement_root, "/sandbox/channel-callbacks/",
-                                "/sandbox/workspace/api-keys", "/sandbox/workspace/route-changes",
+                                "/sandbox/workspace/api-keys", "/sandbox/workspace/agent-pay", "/sandbox/workspace/route-changes",
                                 "/sandbox/workspace/chargebacks", "/sandbox/workspace/overview",
                                 "/sandbox/workspace/payments", "/sandbox/workspace/setup", "/sandbox/workspace/channel-quotes", "/sandbox/workspace/settlement-summary",
                                 "/sandbox/ops/dashboard")) or handler.startswith("s.platformOperation("):
                 actual[method, path] = (
                     [{"WorkspaceSession": []}] if handler.startswith(("s.authorizeMember(", "s.settlementRoute(", "s.settlementReport(s.authorizeMember("))
+                    else [{"SpendGrant": []}] if handler.startswith("s.spendAuth(")
                     else [{"InsightKey": []}] if handler.startswith("s.insight(")
                     else [{"SandboxKey": []}] if handler.startswith(("s.authorize(", "s.service("))
                     else [{"PlatformSession": []}] if handler.startswith(("s.platformOperation(", "p.authorize("))

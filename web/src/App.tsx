@@ -333,7 +333,7 @@ export function App() {
   if (showcase) return <ReadOnlyShowcase />;
   if (operations) return <PlatformWorkspace logo={<Logo />} />;
   if (path) return <Checkout token={path[1]} handoff={Boolean(path[2])} />;
-  if (memberAccess) return <MemberWorkspace logo={<Logo />} capabilities={sandboxCapabilities} {...memberAccess} signedOut={status => {
+  if (memberAccess) return <MemberWorkspace initialPage={new URLSearchParams(window.location.search).get("page")==="agent-pay"?"Agent payments":"Overview"} logo={<Logo />} capabilities={sandboxCapabilities} {...memberAccess} signedOut={status => {
     setMemberAccess(undefined);
     setNotice(status ?? "");
   }} />;

@@ -29,6 +29,21 @@ export function readDemo<T>(path: string, init: RequestInit): T {
   if(endpoint===workspace+"/api-keys")return [{id:"key_demo_checkout", label:"Checkout · USD", legacy:false,platform:false,grant_id:"demo_card_read",grant_active:true,product_account:"default_M10028_mock_card",direction:"collection",allow_write:true,created_at:"2026-11-27T08:00:00Z",last_used_at:"2026-11-28T09:45:00Z"},...fixtures["/sandbox/workspace/api-keys"]] as T;
   if(endpoint===workspace+"/api-keys/products" || endpoint===ops+"/merchants/M10028/key-grants")return [{id:"demo_card_read",account_id:"default_M10028_mock_card",direction:"collection",provider:"mock_card",active:true,allow_write:true}] as T;
   if(endpoint.startsWith(ops+"/merchants/") && endpoint.endsWith("/key-grants"))return [] as T;
+  if(endpoint===workspace+"/agent-pay") return {
+    accounts:[
+      {id:"demo_fund_card",provider:"sandbox_card_a",enabled:true,behavior:"normal",available_minor:98795},
+      {id:"demo_fund_wallet",provider:"sandbox_wallet",enabled:true,behavior:"normal",available_minor:100000}],
+    grants:[{id:"demo_grant",label:"Reports API",can_pay:true,accounts:["demo_fund_card","demo_fund_wallet"],payees:["reports.example"],
+      per_order:2000,monthly:4000,approval_above:1500,expires_at:"2027-01-01T00:00:00Z",revoked_at:null,approver:""}],
+    intents:[{id:"demo_purchase_01",order_ref:"DEMO-REPORT-01",grant_id:"demo_grant",payee:"reports.example",rail:"card",state:"succeeded",
+      account_id:"demo_fund_card",total_usd_minor:1205,amount_usd_minor:1200,fee_usd_minor:5,selection_policy:"priority",
+      settlement_evidence:{asset:"USD",network:"sandbox-card",atomic_amount:1200,verified:true},
+      receipt:"sim_card_demo_01",refund_receipt:null,reason:"",attempts:[{id:"demo_attempt_01",account_id:"demo_fund_card",outcome:"confirmed",reason:""}]}]
+      .filter(item=>!query.get("order_ref")||item.order_ref===query.get("order_ref")),
+    providers:[], offers:[
+      {id:"report",payee:"reports.example",amount_usd_minor:1200,card_merchant:"sandbox-mid-reports",wallet_destination:"sandbox:usdc:reports"},
+      {id:"tool-call",payee:"tools.example",amount_usd_minor:50,wallet_destination:"sandbox:usdc:tools"}],
+  } as T;
   const reference = query.get("reference");
   if (endpoint === workspace + "/api-keys/insights") return [] as T;
   const evidence = endpoint.match(/^\/sandbox\/ops\/merchants\/([^/]+)\/(recovery|balance-journal)$/);

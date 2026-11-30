@@ -4,6 +4,8 @@ English · [简体中文](merchant-api.md) · [Interactive API reference](https:
 
 Use this guide to integrate with the FlowXPay Community sandbox. Orders, refunds and callbacks use simulated data. See the [OpenAPI specification](openapi.yaml) for fields, statuses and response schemas.
 
+For external payer applications, issue a dedicated spending grant. [Agent payments guide](agent-spend.md#english-setup)
+
 ## 1. Get a sandbox key and check available payment methods
 
 Get a sandbox key from **API keys** in the merchant workspace. Send it from your server in the `Authorization: Bearer <API_KEY>` header. FlowXPay identifies your merchant from the key. You can omit the merchant number and MD5 signature. Merchants enrolled in per-request signing also sign payment creation, refunds and service POST requests with Ed25519, as described in section 4. Keep the key in a server-side secret store or environment variable. Keep it out of URLs, browser code and logs. Use HTTPS over the network. For local development, an HTTP server bound to loopback is sufficient.

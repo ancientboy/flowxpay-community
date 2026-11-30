@@ -20,6 +20,8 @@ The video follows one Brazilian order from creation through QR checkout and paym
 
 Merchants can connect an AI client with a dedicated read-only key to inspect order recovery, notification delivery and balance journals by currency. [Merchant MCP setup](docs/merchant-mcp.md#english-setup)
 
+External agents can spend from sandbox funding accounts under merchant-defined limits through HTTP or MCP. [Agent payments guide](docs/agent-spend.md#english-setup)
+
 ## Quick start
 
 Start Docker Engine 28 or later with Compose v2, then run:

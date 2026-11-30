@@ -74,7 +74,7 @@ func (s *server) runEventWorker(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		for _, work := range []func(context.Context) error{s.reconcilePayment, s.reconcileRefund, s.dispatchPayout, s.reconcilePayout, s.deliverWebhook} {
+		for _, work := range []func(context.Context) error{s.reconcilePayment, s.reconcileRefund, s.dispatchPayout, s.reconcilePayout, s.deliverWebhook, s.processSpend} {
 			attempt, cancel := context.WithTimeout(ctx, 4*time.Second)
 			err := work(attempt)
 			cancel()

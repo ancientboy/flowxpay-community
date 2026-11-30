@@ -178,6 +178,7 @@ func (s *server) routes() http.Handler {
 	s.registerMemberRoutes(mux)
 	s.registerPlatformPreview(mux)
 	s.registerWorkspaceControlRoutes(mux)
+	s.registerSpendRoutes(mux)
 	s.registerPayoutRoutes(mux)
 	s.registerSettlementRoutes(mux)
 	s.registerWorkspaceAuthRoutes(mux)

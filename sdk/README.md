@@ -26,3 +26,5 @@ For Ed25519 request signing, pass a Node `{ merchant, keyId, privateKey }` objec
 [中文接口指南](../docs/merchant-api.md) · [English API guide](../docs/merchant-api.en.md) · [OpenAPI](../docs/openapi.yaml)
 
 For support or AI queries, instantiate the same client with a dedicated insight key stored in `FLOWXPAY_INSIGHT_KEY`. Python offers `balance_journal(account=..., currency=...)`, `recovery(mode="manual")` and `delivery_evidence(order_id=...)`. Node offers `balanceJournal({account, currency})`, `recovery({mode: "manual"})` and `deliveryEvidence({order_id})`. A non-null `next_cursor` can be passed back as `after` for journal or recovery pagination.
+
+External purchasing applications can connect the stdio spending server and use scoped grants for quotes and payment submission. [Agent payments](../docs/agent-spend.md#english-setup)

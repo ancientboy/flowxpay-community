@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FlowXPay Merchant API",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "description": "Local sandbox contract for merchant collections, payouts and settlement. All funds and channel actions are simulated."
   },
   "servers": [
@@ -72,6 +72,272 @@
     }
   },
   "paths": {
+    "/agent-pay/capabilities": {
+      "get": {
+        "operationId": "getSpendCapabilities",
+        "summary": "Discover the current grant and trusted sandbox offers",
+        "security": [
+          {
+            "SpendGrant": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "environment": {
+                      "const": "sandbox"
+                    },
+                    "currency": {
+                      "const": "USD"
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SpendOffer"
+                      }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "account_id": {
+                            "$ref": "#/components/schemas/Reference"
+                          },
+                          "provider": {
+                            "$ref": "#/components/schemas/Reference"
+                          },
+                          "available_usd_minor": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "monthly_remaining_usd_minor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "authorization": {
+                      "type": "object",
+                      "properties": {
+                        "accounts": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Reference"
+                          }
+                        },
+                        "payees": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Reference"
+                          }
+                        },
+                        "per_order": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "monthly": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "approval_above": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "can_pay": {
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "$ref": "#/components/schemas/Reference"
+                        },
+                        "merchant_id": {
+                          "$ref": "#/components/schemas/Reference"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/quotes": {
+      "post": {
+        "operationId": "previewSpend",
+        "summary": "Quote a purchase without reserving funds",
+        "security": [
+          {
+            "SpendGrant": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OnboardingIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "offer": {
+                    "$ref": "#/components/schemas/Reference"
+                  },
+                  "rail": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "card",
+                      "stablecoin"
+                    ]
+                  },
+                  "policy": {
+                    "type": "string",
+                    "enum": [
+                      "lowest_fee",
+                      "priority"
+                    ]
+                  },
+                  "expected_destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "offer"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendQuote"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/intents": {
+      "post": {
+        "operationId": "submitSpend",
+        "summary": "Reserve a purchase using original quote and order reference",
+        "security": [
+          {
+            "SpendGrant": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OnboardingIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quote_id": {
+                    "$ref": "#/components/schemas/Reference"
+                  },
+                  "order_ref": {
+                    "$ref": "#/components/schemas/Reference"
+                  }
+                },
+                "required": [
+                  "quote_id",
+                  "order_ref"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendIntent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendIntent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-pay/intents/{id}": {
+      "get": {
+        "operationId": "getSpend",
+        "summary": "Read original attempts and receipt",
+        "security": [
+          {
+            "SpendGrant": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendIntent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/insights/balances": {
       "get": {
         "operationId": "getInsightsJournal",
@@ -1592,9 +1858,359 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Dedicated read-only merchant insight credential."
+      },
+      "SpendGrant": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Dedicated revocable fxg_ sandbox application credential."
       }
     },
     "schemas": {
+      "SpendOffer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "payee": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "amount_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "card_merchant": {
+            "type": "string"
+          },
+          "wallet_destination": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payee",
+          "amount_usd_minor"
+        ]
+      },
+      "Reference": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "SpendQuote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "payee": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "rail": {
+            "type": "string",
+            "enum": [
+              "card",
+              "stablecoin"
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "lowest_fee",
+              "priority"
+            ]
+          },
+          "amount_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fee_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approval_required": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account_id": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "provider": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "rail": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "stablecoin"
+                  ]
+                },
+                "fee_usd_minor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "budget_currency": {
+            "const": "USD"
+          },
+          "sandbox_usdc_atomic": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asset": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "offer",
+          "payee",
+          "destination",
+          "rail",
+          "policy",
+          "amount_usd_minor",
+          "fee_usd_minor",
+          "total_usd_minor",
+          "approval_required",
+          "expires_at",
+          "candidates",
+          "budget_currency",
+          "sandbox_usdc_atomic",
+          "network",
+          "asset"
+        ]
+      },
+      "SpendIntent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "order_ref": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "grant_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "quote_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "awaiting_approval",
+              "queued",
+              "unknown",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "refunded"
+            ]
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "total_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "amount_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fee_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "selection_policy": {
+            "type": "string",
+            "enum": [
+              "lowest_fee",
+              "priority"
+            ]
+          },
+          "offer": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "payee": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "rail": {
+            "type": "string",
+            "enum": [
+              "card",
+              "stablecoin"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refund_receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refunded_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "settlement_evidence": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Verified simulator settlement, with an atomic asset amount and network identity.",
+            "properties": {
+              "asset": {
+                "type": "string"
+              },
+              "network": {
+                "type": "string"
+              },
+              "atomic_amount": {
+                "type": "integer"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            }
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "intent_id": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "account_id": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "order_ref",
+          "grant_id",
+          "quote_id",
+          "state",
+          "account_id",
+          "total_usd_minor",
+          "amount_usd_minor",
+          "fee_usd_minor",
+          "selection_policy",
+          "offer",
+          "payee",
+          "destination",
+          "rail",
+          "created_at",
+          "updated_at",
+          "approved_by",
+          "receipt",
+          "refund_receipt",
+          "refunded_by",
+          "reason",
+          "attempts"
+        ]
+      },
       "BalanceJournalResult": {
         "oneOf": [
           {
@@ -1769,29 +2385,6 @@
             ]
           }
         ]
-      },
-      "Error": {
-        "type": "object",
-        "required": [
-          "error"
-        ],
-        "properties": {
-          "error": {
-            "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
-            "properties": {
-              "code": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
-              }
-            }
-          }
-        }
       },
       "RecoveryResult": {
         "type": "object",
@@ -2065,10 +2658,6 @@
             }
           }
         }
-      },
-      "Reference": {
-        "type": "string",
-        "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
       },
       "MockProvider": {
         "enum": [
@@ -2735,6 +3324,15 @@
       }
     },
     "parameters": {
+      "OnboardingIdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Reference"
+        },
+        "description": "Keep the same key and input for retries. Different input with the same key conflicts."
+      },
       "PayoutIdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",

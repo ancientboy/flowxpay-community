@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FlowXPay Merchant API",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "description": "Local sandbox contract for merchant collections, payouts and settlement. All funds and channel actions are simulated."
   },
   "servers": [
@@ -2198,7 +2198,18 @@
         "properties": {
           "fallback_from": {
             "type": "string",
-            "description": "Original primary account during a configured transport-failure cooldown."
+            "description": "Primary account when a new order is reserved on its configured backup."
+          },
+          "selection_reason": {
+            "type": "string",
+            "enum": [
+              "default_account",
+              "configured_primary",
+              "operator_pause",
+              "primary_capacity",
+              "primary_cooldown",
+              "recovery_probe"
+            ]
           },
           "platform_channel_id": {
             "$ref": "#/components/schemas/Reference"

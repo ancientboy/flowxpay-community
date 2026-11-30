@@ -9,10 +9,12 @@ import (
 )
 
 type routeChange struct {
-	Backup    string `json:"backup_account_id,omitempty"`
-	ID        string `json:"id"`
-	SiteID    string `json:"site_id"`
-	AccountID string `json:"account_id"`
+	PrimaryPaused bool       `json:"primary_paused"`
+	CooldownUntil *time.Time `json:"primary_unavailable_until,omitempty"`
+	Backup        string     `json:"backup_account_id,omitempty"`
+	ID            string     `json:"id"`
+	SiteID        string     `json:"site_id"`
+	AccountID     string     `json:"account_id"`
 	capability
 	SubmittedAt  time.Time  `json:"submitted_at"`
 	SubmittedBy  string     `json:"submitted_by"`
@@ -24,12 +26,12 @@ type routeChange struct {
 }
 
 const routeChangeColumns = `id, site_id, account_id, market, currency, method,
-	submitted_at, COALESCE(platform_submitted_by, submitted_by), approved_at, COALESCE(platform_approved_by, approved_by), superseded_at, platform_submitted_by IS NOT NULL, cancelled_at, COALESCE(backup_account_id,'')`
+	submitted_at, COALESCE(platform_submitted_by, submitted_by), approved_at, COALESCE(platform_approved_by, approved_by), superseded_at, platform_submitted_by IS NOT NULL, cancelled_at, COALESCE(backup_account_id,''),primary_paused,primary_unavailable_until`
 
 func scanRouteChange(row scanner) (routeChange, error) {
 	var v routeChange
 	err := row.Scan(&v.ID, &v.SiteID, &v.AccountID, &v.Market, &v.Currency, &v.Method,
-		&v.SubmittedAt, &v.SubmittedBy, &v.ApprovedAt, &v.ApprovedBy, &v.SupersededAt, &v.Platform, &v.CancelledAt, &v.Backup)
+		&v.SubmittedAt, &v.SubmittedBy, &v.ApprovedAt, &v.ApprovedBy, &v.SupersededAt, &v.Platform, &v.CancelledAt, &v.Backup, &v.PrimaryPaused, &v.CooldownUntil)
 	return v, err
 }
 
@@ -229,4 +231,49 @@ func validateBackup(r *http.Request, tx *sql.Tx, merchant, site, primary, backup
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+func setRouteTraffic(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant string) (int, any, error) {
+	var input struct {
+		Paused *bool `json:"primary_paused"`
+	}
+	if !parseJSON(w, r, &input) {
+		return 0, nil, nil
+	}
+	if input.Paused == nil {
+		fail(w, 400, "invalid_traffic_mode", "Supply primary_paused.")
+		return 0, nil, nil
+	}
+	id := r.PathValue("id")
+	var site string
+	if err := tx.QueryRowContext(r.Context(), `SELECT site_id FROM collection_route_changes WHERE merchant_id=$1 AND id=$2`, merchant, id).Scan(&site); err != nil {
+		return 0, nil, err
+	}
+	if err := lockRouteSite(r, tx, merchant, site); err != nil {
+		return 0, nil, err
+	}
+	route, err := scanRouteChange(tx.QueryRowContext(r.Context(), "SELECT "+routeChangeColumns+" FROM collection_route_changes WHERE merchant_id=$1 AND id=$2 FOR UPDATE", merchant, id))
+	if err != nil {
+		return 0, nil, err
+	}
+	if route.Backup == "" || route.ApprovedAt == nil || route.SupersededAt != nil {
+		return routeConflict(w, "inactive_route", "An active route with a backup is required.")
+	}
+	if route.PrimaryPaused == *input.Paused {
+		return 200, route, nil
+	}
+	target := route.AccountID
+	if *input.Paused {
+		target = route.Backup
+	}
+	if _, err := eligibleRouteProvider(r, tx, merchant, site, target); errors.Is(err, sql.ErrNoRows) {
+		return routeConflict(w, "route_account_unavailable", "The destination account is unavailable.")
+	} else if err != nil {
+		return 0, nil, err
+	}
+	route, err = scanRouteChange(tx.QueryRowContext(r.Context(), `UPDATE collection_route_changes SET primary_paused=$3,probe_token=NULL,primary_unavailable_until=CASE WHEN NOT $3 THEN clock_timestamp() END WHERE merchant_id=$1 AND id=$2 RETURNING `+routeChangeColumns, merchant, id, *input.Paused))
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, route, platformAudit(r, tx, actor, "route.traffic", merchant, id, route)
 }

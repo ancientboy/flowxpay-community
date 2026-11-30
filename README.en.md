@@ -1,6 +1,6 @@
 # FlowXPay Community Edition · Multi-country payment orchestration
 
-**English** · [简体中文](README.md)
+**English** · [简体中文](README.md) · [Collection routing](docs/collection-routing.md#english)
 
 FlowXPay is an open-source, self-hosted platform for cross-border payment teams that manage their own provider integrations. One merchant API and an operations dashboard cover collections, payouts, routing, order lookup, refunds, and reconciliation.
 

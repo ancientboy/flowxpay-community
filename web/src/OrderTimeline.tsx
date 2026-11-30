@@ -3,7 +3,7 @@ import { LoadState, useWorkspaceData } from "./WorkspaceInventoryUI";
 import { platformAPI } from "./platformEnvironment";
 
 export interface OrderTrace {
-  created_at: string; status: string; account_id?: string; channel_id?: string; route_change_id?: string; fallback_from?: string;
+  created_at: string; status: string; account_id?: string; channel_id?: string; route_change_id?: string; fallback_from?: string; selection_reason?: string;
   reviewed_at?: string; submitted_at?: string; paid_at?: string;
   callbacks: { id: string; received_at: string; outcome: string; replay_conflict_at?: string }[];
   notifications: { id: string; created_at: string; event_type?: string; state: string; attempts: number; delivered_at?: string;
@@ -32,7 +32,12 @@ export function OrderTimeline({ id, payout, token }: { id: string; payout: boole
       }
       add("created", trace.created_at, l("平台创建订单", "Order created"));
       if (trace.account_id || trace.channel_id) {
-        const fields = [trace.fallback_from && l("主通道暂时不可用：", "Primary temporarily unavailable: ") + trace.fallback_from, trace.channel_id, trace.account_id, trace.route_change_id && l("路由变更单 ", "Route change ") + trace.route_change_id];
+        const reasons: Record<string, string> = {
+          default_account: l("默认账户", "Default account"), configured_primary: l("已配置主通道", "Configured primary"),
+          operator_pause: l("运营暂停主通道新单", "Primary paused by operator"), primary_capacity: l("主通道新单限流", "Primary admission limit"),
+          primary_cooldown: l("主通道故障冷却", "Primary cooldown"), recovery_probe: l("主通道恢复试单", "Primary recovery probe"),
+        };
+        const fields = [trace.selection_reason && reasons[trace.selection_reason], trace.fallback_from && l("原主通道 ", "Primary account ") + trace.fallback_from, trace.channel_id, trace.account_id, trace.route_change_id && l("路由变更单 ", "Route change ") + trace.route_change_id];
         add("route", trace.created_at, l("原单通道记录", "Original route recorded"), fields.filter(Boolean).join(" · "));
       }
       add("review", trace.reviewed_at, l("人工审核已记录", "Manual review recorded"));

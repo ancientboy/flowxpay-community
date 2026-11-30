@@ -83,6 +83,9 @@ var selfServiceKeys string
 //go:embed 025_order_site_attribution.sql
 var orderSiteAttribution string
 
+//go:embed 026_collection_route_health.sql
+var routeHealth string
+
 // Apply serializes schema initialization and rolls back all changes on failure.
 func Apply(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
@@ -100,7 +103,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(748654830891828731)"); err != nil {
 		return err
 	}
-	for i, migration := range []string{Sandbox, merchantAccess, workspaceAuth, workspaceInventory, collectionRouting, collectionEvents, sandboxPayouts, sandboxSettlement, payoutDispatchLimits, workspaceControls, sandboxChargebacks, platformOperations, platformMerchantOnboarding, platformChannelCreation, siteBusinessDomain, channelPricing, upstreamIntegrations, merchantRequestSignatures, settlementRequests, orderTimeline, merchantServices, webhookAttempts, operationsEvidence, selfServiceKeys, orderSiteAttribution} {
+	for i, migration := range []string{Sandbox, merchantAccess, workspaceAuth, workspaceInventory, collectionRouting, collectionEvents, sandboxPayouts, sandboxSettlement, payoutDispatchLimits, workspaceControls, sandboxChargebacks, platformOperations, platformMerchantOnboarding, platformChannelCreation, siteBusinessDomain, channelPricing, upstreamIntegrations, merchantRequestSignatures, settlementRequests, orderTimeline, merchantServices, webhookAttempts, operationsEvidence, selfServiceKeys, orderSiteAttribution, routeHealth} {
 		if _, err := tx.ExecContext(ctx, migration); err != nil {
 			return fmt.Errorf("apply migration %03d: %w", i+1, err)
 		}

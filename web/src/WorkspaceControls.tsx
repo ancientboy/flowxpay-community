@@ -31,6 +31,7 @@ export interface APIKey {
 export interface IssuedKey extends APIKey { secret: string; credentials?: { merchant: string; apiKey: ProductionKey } }
 
 export interface RouteChange {
+  backup_account_id?: string; primary_paused?: boolean; primary_unavailable_until?: string;
   id: string;
   site_id: string;
   account_id: string;

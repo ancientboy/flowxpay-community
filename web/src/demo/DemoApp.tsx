@@ -43,7 +43,7 @@ export function App() {
       <span>{zh ? "只读演示 · 示例数据" : "Read-only demo · sample data"}</span>
       {!view && <LanguageSelect />}
     </header>
-    {view === "operator" ? <PlatformConsole demoLinks={demoLinks} initialPage={params.get("page") === "finance" ? "Platform finance" : params.get("page") === "collections" ? "Payments" : params.get("page") === "payouts" ? "Payouts" : "Overview"} logo={brand()} session={{ token, role: "viewer", user: "Demo platform operator" }} signOut={home} />
+    {view === "operator" ? <PlatformConsole demoLinks={demoLinks} initialMerchant={params.get("page") === "routing" ? "M10028" : ""} initialPage={params.get("page") === "routing" ? "Operations" : params.get("page") === "finance" ? "Platform finance" : params.get("page") === "collections" ? "Payments" : params.get("page") === "payouts" ? "Payouts" : "Overview"} logo={brand()} session={{ token, role: "viewer", user: "Demo platform operator" }} signOut={home} />
       : view === "merchant" ? <MemberWorkspace initialPage={["api-keys","insight-keys"].includes(params.get("page")??"") ? "API keys" : params.get("page") === "api-docs" ? "API documentation" : "Overview"} demoLinks={demoLinks} logo={brand()} capabilities={capabilities} token={token} member={demoMember} signedOut={home} />
       : <main className="community-demo-home">
         <h1>{title}</h1>

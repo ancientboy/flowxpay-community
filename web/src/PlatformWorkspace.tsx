@@ -119,8 +119,8 @@ export function PlatformWorkspace({ logo }: { logo: ReactNode }) {
   </main>;
 }
 
-export function PlatformConsole({ logo, session, signOut, demoLinks, initialPage = "Overview" }: {
-  logo: ReactNode; session: PlatformSession; signOut: (notice?: string) => void; initialPage?: Page; demoLinks?: ReactNode;
+export function PlatformConsole({ logo, session, signOut, demoLinks, initialMerchant = "", initialPage = "Overview" }: {
+  logo: ReactNode; session: PlatformSession; signOut: (notice?: string) => void; initialPage?: Page; initialMerchant?: string; demoLinks?: ReactNode;
 }) {
   const { t, locale } = useLocale();
   const [orderTarget, setOrderTarget] = useState<OrderTarget>();
@@ -128,7 +128,7 @@ export function PlatformConsole({ logo, session, signOut, demoLinks, initialPage
   const [focusBindings, setFocusBindings] = useState(false);
   const [page, setPage] = useState<Page>(initialPage);
   const orderPage = page === "Payouts" || page === "Payments";
-  const [merchant, setMerchant] = useState("");
+  const [merchant, setMerchant] = useState(initialMerchant);
   const [target, setTarget] = useState<SiteTarget>();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);

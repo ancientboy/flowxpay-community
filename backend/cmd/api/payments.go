@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -203,15 +204,7 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 	if account != "" && route.AccountID != account {
 		return payment{}, route, false, errKeyProduct
 	}
-	snapshot, err := json.Marshal(route)
-	if err != nil {
-		return payment{}, route, false, err
-	}
-	pricing, err := snapshotPricing(ctx, tx, merchantID, route.ChannelID, route.Provider, "collection", request.Currency, request.AmountMinor)
-	if err != nil {
-		return payment{}, route, false, err
-	}
-	pricingJSON, err := json.Marshal(pricing)
+	snapshot, pricingJSON, err := collectionSnapshots(ctx, tx, merchantID, request, route)
 	if err != nil {
 		return payment{}, route, false, err
 	}
@@ -242,7 +235,34 @@ func (s *server) reservePayment(r *http.Request, merchantID, key, hash string, r
 	if err != nil {
 		return payment{}, route, false, err
 	}
-	if err := takeCollectionSlot(ctx, tx, route); err != nil {
+	err = takeCollectionSlot(ctx, tx, route)
+	// No request has left this transaction. An exhausted primary can safely
+	// yield this reservation to its approved backup with a fresh fee snapshot.
+	if errors.Is(err, errChannelRateLimited) && account == "" && route.PrimaryAccount == "" && route.backupAccount != "" {
+		route.PrimaryAccount = route.AccountID
+		route.Reason = "primary_capacity"
+		if route.probeToken != "" {
+			if _, err = tx.ExecContext(ctx, `UPDATE collection_route_changes SET probe_token=NULL,primary_unavailable_until=clock_timestamp() WHERE id=$1`, route.ChangeID); err != nil {
+				return payment{}, route, false, err
+			}
+			route.probeToken = ""
+		}
+		route, err = loadCollectionAccount(ctx, tx, merchantID, route, collectionProviders(route.Capability), route.backupAccount, "")
+		if err != nil {
+			return payment{}, route, false, err
+		}
+		if err = takeCollectionSlot(ctx, tx, route); err != nil {
+			return payment{}, route, false, err
+		}
+		snapshot, pricingJSON, err = collectionSnapshots(ctx, tx, merchantID, request, route)
+		if err != nil {
+			return payment{}, route, false, err
+		}
+		p, err = readPayment(tx.QueryRowContext(ctx, "UPDATE payments SET route=$2,route_snapshot=$3,pricing_snapshot=$4 WHERE id=$1 RETURNING "+paymentColumns, p.ID, route.Provider, snapshot, pricingJSON))
+		if err != nil {
+			return payment{}, route, false, err
+		}
+	} else if err != nil {
 		return payment{}, route, false, err
 	}
 	return p, route, true, tx.Commit()
@@ -317,4 +337,17 @@ func (p payment) statusAt(now time.Time) string {
 		return "expired"
 	}
 	return p.Status
+}
+
+func collectionSnapshots(ctx context.Context, tx *sql.Tx, merchant string, request paymentRequest, route collectionRoute) ([]byte, []byte, error) {
+	snapshot, err := json.Marshal(route)
+	if err != nil {
+		return nil, nil, err
+	}
+	quote, err := snapshotPricing(ctx, tx, merchant, route.ChannelID, route.Provider, "collection", request.Currency, request.AmountMinor)
+	if err != nil {
+		return nil, nil, err
+	}
+	fees, err := json.Marshal(quote)
+	return snapshot, fees, err
 }

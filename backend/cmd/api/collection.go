@@ -42,6 +42,9 @@ func profileFor(provider string) (collectionProfile, bool) {
 }
 
 type collectionRoute struct {
+	Reason         string `json:"selection_reason,omitempty"`
+	probeToken     string
+	backupAccount  string
 	PrimaryAccount string     `json:"fallback_from,omitempty"`
 	Version        string     `json:"capability_version"`
 	SiteID         string     `json:"site_id"`
@@ -183,7 +186,7 @@ var (
 
 // Keep the configured route authoritative, including when its account is disabled.
 // Shared by capability discovery, the workspace and order reservation.
-const effectiveRouteAccount = `CASE WHEN r.backup_account_id IS NOT NULL AND r.primary_unavailable_until>statement_timestamp()
+const effectiveRouteAccount = `CASE WHEN r.backup_account_id IS NOT NULL AND (r.primary_paused OR r.primary_unavailable_until>statement_timestamp())
 	THEN r.backup_account_id ELSE r.account_id END`
 const currentCollectionRoute = `approved_at IS NOT NULL AND superseded_at IS NULL`
 const collectionAccountEligibility = `environment='sandbox' AND enabled
@@ -214,19 +217,42 @@ func selectCollectionRoute(ctx context.Context, tx *sql.Tx, merchantID string, r
 	}
 	// The site lock orders approval commits and payment reservations across API instances.
 	var accountID string
+	var paused bool
+	var until sql.NullTime
 	err = tx.QueryRowContext(ctx, `
-		SELECT id, `+effectiveRouteAccount+`, account_id FROM collection_route_changes r
+		SELECT id, `+effectiveRouteAccount+`, account_id, COALESCE(backup_account_id,''), primary_paused, primary_unavailable_until FROM collection_route_changes r
 		WHERE merchant_id=$1 AND site_id=$2 AND market=$3 AND currency=$4 AND method=$5
-		  AND `+currentCollectionRoute,
-		merchantID, route.SiteID, request.Market, request.Currency, request.Method).Scan(&route.ChangeID, &accountID, &route.PrimaryAccount)
+		  AND `+currentCollectionRoute+` FOR NO KEY UPDATE`,
+		merchantID, route.SiteID, request.Market, request.Currency, request.Method).Scan(&route.ChangeID, &accountID, &route.PrimaryAccount, &route.backupAccount, &paused, &until)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return route, err
 	}
-	if route.PrimaryAccount == accountID {
+	switch {
+	case route.ChangeID == "":
+		route.Reason = "default_account"
+	case accountID != route.PrimaryAccount:
+		route.Reason = "primary_cooldown"
+		if paused {
+			route.Reason = "operator_pause"
+		}
+	default:
+		route.Reason = "configured_primary"
 		route.PrimaryAccount = ""
+		if until.Valid && route.backupAccount != "" {
+			route.Reason = "recovery_probe"
+			route.probeToken = newResourceID("probe_")
+			_, err = tx.ExecContext(ctx, `UPDATE collection_route_changes SET probe_token=$2,primary_unavailable_until=clock_timestamp()+interval '60 seconds' WHERE id=$1`, route.ChangeID, route.probeToken)
+			if err != nil {
+				return route, err
+			}
+		}
 	}
+	return loadCollectionAccount(ctx, tx, merchantID, route, providers, accountID, scopedAccount)
+}
+
+func loadCollectionAccount(ctx context.Context, tx *sql.Tx, merchantID string, route collectionRoute, providers []string, accountID, scopedAccount string) (collectionRoute, error) {
 	var channel sql.NullString
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
   SELECT id, provider, requests_per_second, platform_channel_id FROM sandbox_channel_accounts
   WHERE merchant_id=$1 AND site_id=$2 AND `+collectionAccountFilter("$3::text[]", "$4")+`
   ORDER BY (id=$5) DESC,array_position($3::text[],provider), id LIMIT 1 FOR SHARE`,
@@ -335,11 +361,19 @@ func (s *server) dispatchCollection(ctx context.Context, p payment, route collec
 	}
 	// An unknown submission remains pinned. Only later reservations on this
 	// explicitly configured route can use its backup during the cooldown.
-	if err != nil && !errors.Is(err, errChannelRejected) && !errors.Is(err, errChannelRateLimited) && route.ChangeID != "" && route.PrimaryAccount == "" {
-		_, storeErr = tx.ExecContext(write, `UPDATE collection_route_changes SET primary_unavailable_until=clock_timestamp()+interval '60 seconds'
-			WHERE id=$1 AND account_id=$2 AND backup_account_id IS NOT NULL AND superseded_at IS NULL`, route.ChangeID, route.AccountID)
-		if storeErr != nil {
-			return p, storeErr
+	if route.ChangeID != "" && route.PrimaryAccount == "" && route.backupAccount != "" {
+		failed := err != nil || !clientID.MatchString(result.Reference)
+		if errors.Is(err, errChannelRejected) && route.probeToken == "" {
+			failed = false // A business rejection does not trip a healthy route.
+		}
+		if failed || route.probeToken != "" {
+			_, storeErr = tx.ExecContext(write, `UPDATE collection_route_changes SET
+                primary_unavailable_until=CASE WHEN $3 THEN clock_timestamp()+interval '60 seconds' END,
+                probe_token=NULL WHERE id=$1 AND account_id=$2 AND superseded_at IS NULL AND NOT primary_paused
+                AND (probe_token=$4 OR ($4='' AND probe_token IS NULL AND $3))`, route.ChangeID, route.AccountID, failed, route.probeToken)
+			if storeErr != nil {
+				return p, storeErr
+			}
 		}
 	}
 	if current.Status == "pending_confirmation" && current.FailureCode.String == "channel_confirmation_pending" {

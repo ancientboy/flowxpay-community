@@ -158,7 +158,7 @@ type Action =
   | { type: "channel" | "assign" | "propose" | "issue" }
   | { type: "status"; channel: Channel }
   | { type: "switch"; channel: Channel; site: Site }
-  | { type: "approve" | "cancel"; route: RouteChange }
+  | { type: "approve" | "cancel" | "traffic"; route: RouteChange }
   | { type: "revoke"; key: APIKey };
 
 export function PlatformOperations({ session, merchant, merchantName, task, siteID, openFunding, focusRoute, catalogOnly = false }: {
@@ -293,6 +293,18 @@ export function PlatformOperations({ session, merchant, merchantName, task, site
               [t("Submitted by"), route.submitted_by],
             ]} /></div>
             {target && <ChannelTechnical value={target} account resource={route.id} />}
+          </ControlAction>;
+        }
+        case "traffic": {
+          const route = action.route;
+          const pause = !route.primary_paused;
+          const title = pause ? (locale === "zh-CN" ? "暂停主通道新单" : "Pause primary for new orders")
+            : (locale === "zh-CN" ? "恢复主通道试单" : "Resume with one probe");
+          return <ControlAction {...shared} title={title} submitLabel={title}
+            action={async () => { await send(scoped + "/routes/" + encodeURIComponent(route.id) + "/traffic", {primary_paused: pause}); }}>
+            <Details fields={[[t("Merchant"),merchantName ?? merchant],[t("Site"),siteName(route.site_id)],
+              [locale === "zh-CN" ? "主通道" : "Primary",route.account_id],[locale === "zh-CN" ? "备用通道" : "Backup",route.backup_account_id ?? "—"]]} />
+            <p>{locale === "zh-CN" ? "已有订单继续通过原通道查单和处理回调。" : "Existing orders keep their original account for lookup and callbacks."}</p>
           </ControlAction>;
         }
         case "issue":
@@ -439,10 +451,15 @@ export function PlatformOperations({ session, merchant, merchantName, task, site
               const isUnavailable = !account?.enabled && (isPending || status === "In effect");
               return <tr key={route.id} ref={route.id === routeID ? routeRow : undefined}
                 tabIndex={route.id === routeID ? -1 : undefined} className={route.id === routeID ? "target-route" : undefined}>
-                <td>{siteName(route.site_id)}</td><td>{account ? channelSummary(account, true) : profile(route)}</td>
-                <td>{t(isUnavailable ? (isPending ? "Proposed channel unavailable" : "Disabled") : status)}</td>
+                <td>{siteName(route.site_id)}</td><td>{account ? channelSummary(account, true) : profile(route)}
+                  {route.backup_account_id && <small className="muted">{locale === "zh-CN" ? "备用账户 " : "Backup account "}{route.backup_account_id}</small>}</td>
+                <td>{t(isUnavailable ? (isPending ? "Proposed channel unavailable" : "Disabled") : status)}
+                  {status === "In effect" && route.backup_account_id && <small className="muted">{route.primary_paused
+                    ? (locale === "zh-CN" ? " · 新单走备用" : " · New orders on backup")
+                    : route.primary_unavailable_until ? (locale === "zh-CN" ? " · 冷却或试单中" : " · Cooling down or probing") : ""}</small>}</td>
                 <td>{route.submitted_by}</td><td>{route.approved_by ?? "—"}</td>
-                {canWrite && <td>{isPending && <div className="header-actions">
+                {canWrite && <td>{!productionOperations && status === "In effect" && route.backup_account_id && <button className="secondary" onClick={() => setAction({type:"traffic",route})}>
+                  {route.primary_paused ? (locale === "zh-CN" ? "恢复试单" : "Resume with probe") : (locale === "zh-CN" ? "暂停主通道新单" : "Pause primary")}</button>}{isPending && <div className="header-actions">
                   {canApprove(route) && <button className="primary" onClick={() => setAction({ type: "approve", route })}>{t("Activate pending route")}</button>}
                   <button className="secondary" onClick={() => setAction({ type: "cancel", route })}>{t("Cancel proposal")}</button>
                 </div>}</td>}

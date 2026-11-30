@@ -32,6 +32,7 @@ func (s *server) registerPlatformOperations(mux *http.ServeMux) {
 	mux.HandleFunc("GET /sandbox/ops/merchants/{merchant}/order-fees", s.platformOperation(false, true, listPlatformOrderFees))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/assignments", s.platformOperation(true, true, assignPlatformChannel))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes", s.platformOperation(true, true, submitPlatformRoute))
+	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/traffic", s.platformOperation(true, true, setRouteTraffic))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/approve", s.platformOperation(true, true, approvePlatformRoute))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/cancel", s.platformOperation(true, true, cancelPlatformRoute))
 	mux.HandleFunc("GET /sandbox/ops/merchants/{merchant}/key-grants", s.platformOperation(false, true, func(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, _, merchant string) (int, any, error) {

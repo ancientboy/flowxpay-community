@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FlowXPay Merchant API
-  version: 0.7.0
+  version: 0.7.1
   description: Local sandbox contract for merchant collections, payouts and settlement. All funds and channel actions are simulated.
 externalDocs:
   description: Merchant sandbox integration guide
@@ -2088,6 +2088,41 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /sandbox/ops/merchants/{merchant}/routes/{id}/traffic:
+    servers: [{ url: / }]
+    post:
+      operationId: setRouteTraffic
+      summary: Pause the primary for new orders or resume with a single recovery probe
+      security: [{ PlatformSession: [] }]
+      description: Requires the platform operator role.
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Reference' }
+        - $ref: '#/components/parameters/WorkspaceControlID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [primary_paused]
+              properties:
+                primary_paused: { type: boolean }
+      responses:
+        '200':
+          description: Result committed with audit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionRouteChange' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /sandbox/ops/merchants/{merchant}/routes/{id}/approve:
     servers: [{ url: / }]
     post:
@@ -3979,6 +4014,8 @@ components:
             id: { $ref: '#/components/schemas/Reference' }
             site_id: { $ref: '#/components/schemas/Reference' }
             account_id: { $ref: '#/components/schemas/Reference' }
+            primary_paused: { type: boolean }
+            primary_unavailable_until: { type: string, format: date-time }
             backup_account_id: { $ref: "#/components/schemas/Reference" }
             submitted_at: { type: string, format: date-time }
             submitted_by: { type: string }
@@ -4259,7 +4296,8 @@ components:
       type: object
       required: [capability_version, environment, site_id, account_id, provider, requests_per_second, capability]
       properties:
-        fallback_from: {type: string, description: Original primary account during a configured transport-failure cooldown.}
+        fallback_from: {type: string, description: Primary account when a new order is reserved on its configured backup.}
+        selection_reason: {type: string, enum: [default_account, configured_primary, operator_pause, primary_capacity, primary_cooldown, recovery_probe]}
         platform_channel_id: { $ref: '#/components/schemas/Reference' }
         capability_version: { type: string }
         environment: { const: sandbox }

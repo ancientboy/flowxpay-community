@@ -569,6 +569,15 @@
         "market": "BR",
         "currency": "BRL",
         "method": "pix"
+      },
+      {
+        "id": "demo_in_qr_backup",
+        "name": "Mock India QR",
+        "provider": "mock_in_qr",
+        "enabled": true,
+        "market": "IN",
+        "currency": "INR",
+        "method": "gateway"
       }
     ],
     "upstream_integrations": [
@@ -1001,6 +1010,16 @@
         "platform_channel_id": "channel_builtin_pix",
         "platform_channel_name": "Mock Pix",
         "routing_standby": false
+      },
+      {
+        "id": "default_M10028_qr_backup",
+        "site_id": "default_M10028",
+        "provider": "mock_in_qr",
+        "environment": "sandbox",
+        "enabled": true,
+        "platform_channel_id": "demo_in_qr_backup",
+        "platform_channel_name": "Mock India QR",
+        "routing_standby": true
       }
     ],
     "audit": [],
@@ -1031,6 +1050,15 @@
         "market": "BR",
         "currency": "BRL",
         "method": "pix"
+      },
+      {
+        "id": "demo_in_qr_backup",
+        "name": "Mock India QR",
+        "provider": "mock_in_qr",
+        "enabled": true,
+        "market": "IN",
+        "currency": "INR",
+        "method": "gateway"
       }
     ],
     "effective_routes": [
@@ -1126,7 +1154,23 @@
         "quote": null
       }
     ],
-    "routes": [],
+    "routes": [
+      {
+        "id": "route_demo_in_primary",
+        "site_id": "default_M10028",
+        "account_id": "default_M10028_mock_in_redirect",
+        "backup_account_id": "default_M10028_qr_backup",
+        "market": "IN",
+        "currency": "INR",
+        "method": "gateway",
+        "submitted_at": "2026-11-27T08:00:00Z",
+        "approved_at": "2026-11-27T08:05:00Z",
+        "submitted_by": "demo-operator",
+        "approved_by": "demo-operator",
+        "platform": true,
+        "primary_paused": false
+      }
+    ],
     "sites": [
       {
         "id": "default_M10028",
@@ -1135,8 +1179,8 @@
         "business_domain": null,
         "merchant_id": "M10028",
         "merchant_name": "Cedar Commerce",
-        "assigned_accounts": 3,
-        "available_accounts": 3,
+        "assigned_accounts": 4,
+        "available_accounts": 4,
         "methods": [
           {
             "site_id": "default_M10028",
@@ -1500,6 +1544,15 @@
         "market": "BR",
         "currency": "BRL",
         "method": "pix"
+      },
+      {
+        "id": "demo_in_qr_backup",
+        "name": "Mock India QR",
+        "provider": "mock_in_qr",
+        "enabled": true,
+        "market": "IN",
+        "currency": "INR",
+        "method": "gateway"
       }
     ],
     "effective_routes": [
@@ -1713,8 +1766,8 @@
         "business_domain": null,
         "merchant_id": "M10028",
         "merchant_name": "Cedar Commerce",
-        "assigned_accounts": 3,
-        "available_accounts": 3,
+        "assigned_accounts": 4,
+        "available_accounts": 4,
         "methods": [
           {
             "site_id": "default_M10028",
@@ -1892,6 +1945,16 @@
       "platform_channel_id": "channel_builtin_pix",
       "platform_channel_name": "Mock Pix",
       "routing_standby": false
+    },
+    {
+      "id": "default_M10028_qr_backup",
+      "site_id": "default_M10028",
+      "provider": "mock_in_qr",
+      "environment": "sandbox",
+      "enabled": true,
+      "platform_channel_id": "demo_in_qr_backup",
+      "platform_channel_name": "Mock India QR",
+      "routing_standby": true
     }
   ],
   "/sandbox/workspace/api-keys": [
@@ -1902,7 +1965,23 @@
       "platform": false
     }
   ],
-  "/sandbox/workspace/route-changes": [],
+  "/sandbox/workspace/route-changes": [
+    {
+      "id": "route_demo_in_primary",
+      "site_id": "default_M10028",
+      "account_id": "default_M10028_mock_in_redirect",
+      "backup_account_id": "default_M10028_qr_backup",
+      "market": "IN",
+      "currency": "INR",
+      "method": "gateway",
+      "submitted_at": "2026-11-27T08:00:00Z",
+      "approved_at": "2026-11-27T08:05:00Z",
+      "submitted_by": "demo-operator",
+      "approved_by": "demo-operator",
+      "platform": true,
+      "primary_paused": false
+    }
+  ],
   "/sandbox/workspace/chargebacks": [],
   "/sandbox/workspace/settlement-requests": [],
   "/sandbox/workspace/sites/default_M10028": {
@@ -2204,5 +2283,15 @@
       "recipient_type": "pix",
       "recipient_id": "demo-payee-brl"
     }
-  ]
+  ],
+  "/sandbox/workspace/channel-accounts/default_M10028_qr_backup": {
+    "id": "default_M10028_qr_backup",
+    "site_id": "default_M10028",
+    "provider": "mock_in_qr",
+    "environment": "sandbox",
+    "enabled": true,
+    "platform_channel_id": "demo_in_qr_backup",
+    "platform_channel_name": "Mock India QR",
+    "routing_standby": true
+  }
 }

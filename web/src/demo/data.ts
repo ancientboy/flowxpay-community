@@ -1,3 +1,4 @@
+import { demoBill, sampleBillOrder } from "./agentBilling";
 import { ApiError } from "../api";
 import type { OrderTrace } from "../OrderTimeline";
 import fixtures from "./fixtures.json";
@@ -29,6 +30,8 @@ export function readDemo<T>(path: string, init: RequestInit): T {
   if(endpoint===workspace+"/api-keys")return [{id:"key_demo_checkout", label:"Checkout · USD", legacy:false,platform:false,grant_id:"demo_card_read",grant_active:true,product_account:"default_M10028_mock_card",direction:"collection",allow_write:true,created_at:"2026-11-27T08:00:00Z",last_used_at:"2026-11-28T09:45:00Z"},...fixtures["/sandbox/workspace/api-keys"]] as T;
   if(endpoint===workspace+"/api-keys/products" || endpoint===ops+"/merchants/M10028/key-grants")return [{id:"demo_card_read",account_id:"default_M10028_mock_card",direction:"collection",provider:"mock_card",active:true,allow_write:true}] as T;
   if(endpoint.startsWith(ops+"/merchants/") && endpoint.endsWith("/key-grants"))return [] as T;
+  if(endpoint===workspace+"/agent-pay/billing") return demoBill(query) as T;
+  if(endpoint===workspace+"/agent-pay/billing/orders/"+sampleBillOrder.id) return sampleBillOrder as T;
   if(endpoint===workspace+"/agent-pay") return {
     accounts:[
       {id:"demo_fund_card",provider:"sandbox_card_a",enabled:true,behavior:"normal",available_minor:98795},

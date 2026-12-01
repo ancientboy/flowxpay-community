@@ -230,7 +230,8 @@ export function MerchantDocs({ profile }: { profile?: "agent" | "payments" | "co
         <Parameters values={docs.responseFields} zh={zh} label="Response fields" />
         <Code source={json(endpoint.output)} />
         <h3>{t("Error responses")}</h3>
-        {endpoint.path.startsWith("/agent-pay/") && <p>{zh
+        {endpoint.path.startsWith("/agent-pay/billing") && <p>{zh ? "检查应用密钥、当前用户和账期参数。查询原单时需要使用同一产品和用户范围。" : "Check the application key, signed-in user reference and statement parameters. Order lookups require the same product and user scope."}</p>}
+        {endpoint.path.startsWith("/agent-pay/") && !endpoint.path.startsWith("/agent-pay/billing") && <p>{zh
           ? "401 时检查消费授权是否有效。403 时核对收款方和提交权限。409 时按 error.code 核对预算、可用通道、报价及原幂等键。"
           : "For 401, check the spending grant. For 403, check the payee and submission permission. For 409, inspect error.code for budget, route, quote or idempotency conflicts."}</p>}
         {Object.keys(docs.responses).filter(status => errors[status]).map(status => {

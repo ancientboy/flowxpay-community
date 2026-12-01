@@ -148,3 +148,27 @@ Each approved purchase issues a single-use card capped at the purchase amount. T
 每家合作方需要单独确认客户开户、可用地区、资金账户、可接受的收款场景及测试权限。真实适配需要该合作方支持的受控支付凭据或钱包签名、持久化发送记录、原请求查单、回调验证、退款和账单对账。先用合作方测试环境验收拒绝、受理后超时、重复回执和退款，再决定是否开通真实资金权限。
 
 The built-in test connectors run locally. The optional Lithic connector calls its official sandbox. Production card issuance and checkout, on-chain settlement and x402 facilitator integration require separate partner implementations and verification. Never supply real card data, wallet seeds or production provider credentials to these simulators.
+
+## Agent 商户月账单
+
+在商户后台打开 **Agent 账单**，按 UTC 月份、产品和产品内用户查询。消费按确认月份入账，退款按退款确认月份入账。例：11 月消费 12.00 USD，沙箱手续费 0.05 USD，12 月确认全额退款。11 月净支出为 12.05 USD，12 月这笔退款对净支出的影响为 −12.05 USD。待审批或结果未知的金额单列为占款，跨月延续，确认消费或释放后扣除。未结束月份显示截至查询时的占款。
+
+点击订单参考号可查看原单当前状态及已有回执。用「导出全部明细 CSV」下载当前筛选范围的所有页。商户直接授权的消费也计入商户账单；只有归属某产品和用户的订单才会出现在该用户账单。迁移时无法还原消费确认时间的旧单列在「历史待归期」，可能受影响的月份会显示提示。无法重建的历史期末占款以空值表示。
+
+产品服务端使用应用密钥查询已登录用户的账单，从产品会话取得 `user_ref`，并在服务器保管应用密钥。请求方法示例（金额单位为美分）：
+
+```sh
+curl -G "$FLOWXPAY_BASE_URL/v1/agent-pay/billing" \
+  -H "Authorization: Bearer $FLOWXPAY_APP_KEY" \
+  --data-urlencode "user_ref=customer-17" --data-urlencode "period=2026-11"
+```
+
+净支出等于 `purchase_minor + fee_minor - refund_minor`。需要下一页时，把首个响应的 `snapshot` 和上一页的 `next_before`（作为 `before`）一起传回，保持原查询条件。CSV 使用 `format=csv`，从响应头 `X-Bill-Snapshot` 和 `X-Next-After` 取得相应值。查询原单使用 `GET /v1/agent-pay/billing/orders/{intent_id}?user_ref=customer-17`。当前金额来自沙箱消费及退款记录；生产通道结算单、合同费率和税务发票另行处理。
+
+## Agent merchant statements
+
+Open **Agent billing** in the merchant workspace. Filter by UTC month, product and end user. A confirmed purchase posts principal and the sandbox fee in its confirmation month. A confirmed full refund posts the fee-inclusive amount in its own month. A USD 12.00 purchase with a USD 0.05 fee in November contributes USD 12.05 to November net spend. Its full refund in December contributes USD −12.05 to December net spend. Pending holds carry across periods until captured or released. The current month's hold reflects the statement snapshot.
+
+Select an order reference to view its current state and available receipts. **Export all entries (CSV)** downloads every matching page. Direct merchant grants are included in the merchant-wide view. Product statements contain only orders attributable to the authenticated product and the specified user. **Undated history** contains migrated purchases with no reliable confirmation date. Affected months show a warning. An unreconstructable historical closing hold is returned as null.
+
+Use the server-side application key and derive the user reference from the signed-in product session, as in the cURL example above. Amounts are integer USD cents. Net spend equals principal plus fee minus confirmed refunds. Preserve the original filters and snapshot when paging. Send the previous JSON page's `next_before` as `before`. CSV pages return `X-Bill-Snapshot` and `X-Next-After`. For order details, pass the intent ID and the same authenticated user reference to the order endpoint. Sandbox statements cover recorded purchases and refunds. Live provider settlement, contractual pricing and tax invoices require separate records.

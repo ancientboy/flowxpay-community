@@ -1,6 +1,7 @@
 import { InsightKeys } from "./OperationsEvidence";
 import type { IntegrationProduct } from "./integration-product";
 import { MerchantHomeTasks } from "./MerchantHomeTasks";
+import { AgentBilling } from "./AgentBilling";
 import { AgentSpend } from "./AgentSpend";
 import {ProductionFunds} from "./ProductionFunds";
 import {MerchantEvents} from "./MerchantEvents";
@@ -35,6 +36,7 @@ const pages = [
   { title: "Sites", icon: Buildings },
   { title: "Channel accounts", icon: Plugs },
   { title: "Agent payments", icon: CreditCard },
+  { title: "Agent billing", icon: ClipboardText },
   { title: "API keys", icon: Key },
   { title: "Collection routing", icon: GitBranch },
   { title: "Chargebacks", icon: WarningCircle },
@@ -126,7 +128,7 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
   }
 
   function labelFor(title: MerchantPage) {
-    return title === "Agent payments" ? (zh ? "Agent 支付" : "Agent payments") : title === "Payouts" ? t("Payout orders") : title === "Payments" ? t("Collection orders")
+    return title === "Agent billing" ? (zh ? "Agent 账单" : "Agent billing") : title === "Agent payments" ? (zh ? "Agent 支付" : "Agent payments") : title === "Payouts" ? t("Payout orders") : title === "Payments" ? t("Collection orders")
       : title === "API documentation" ? t("API docs")
       : production && title === "Channel accounts" ? (zh ? "通道与费率" : "Channels & rates")
       : title === "Start integration" ? (zh ? "开始接入" : "Start integration")
@@ -134,8 +136,8 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
   }
 
   function navigation(title: MerchantPage) {
-    if (member.business_profile === "agent" && !["Agent payments","Team & security","API documentation"].includes(title)) return null;
-    if ((production || member.business_profile === "payments") && title === "Agent payments") return null;
+    if (member.business_profile === "agent" && !["Agent payments","Agent billing","Team & security","API documentation"].includes(title)) return null;
+    if ((production || member.business_profile === "payments") && (title === "Agent payments" || title === "Agent billing")) return null;
     if ((title === "Payment demos" && !showDemos) || (title === "API keys" && member.role !== "admin")) return null;
     const Icon = pages.find(item => item.title === title)!.icon;
     return <button key={title} type="button" className={page === title ? "active" : ""}
@@ -190,6 +192,7 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
       {page === "API keys" && member.role === "admin" && <APIKeys token={token} environment={environment} />}
       {page === "API keys" && !production && member.role === "admin" && <InsightKeys token={token}/>}
       {page === "API documentation" && <MerchantDocs profile={member.business_profile}/>}
+      {page==="Agent billing" && !production && member.business_profile!=="payments" && <AgentBilling key={member.merchant_id} token={token}/>}
       {page==="Agent payments" && !production && member.business_profile!=="payments" && <AgentSpend key={member.merchant_id} token={token} admin={member.role==="admin" && !demoLinks} />}
       {page === "Collection routing" && <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}
       {environment==="Production" && page==="API keys" && member.role==="admin" && <MerchantEvents token={token}/>}

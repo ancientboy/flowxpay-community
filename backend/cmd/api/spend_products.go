@@ -116,12 +116,16 @@ func (s *server) productAccess(kind string, next productHandler) http.HandlerFun
 		defer tx.Rollback()
 		p := productIdentity{credential: secret}
 		lookup := func() error { return tx.QueryRowContext(ctx, query, args...).Scan(&p.merchant, &p.app, &p.consent) }
-		err = lookup()
-		if err == nil {
-			err = spendTenantLock(ctx, tx, p.merchant)
+		billingRead := kind == "app" && r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/agent-pay/billing")
+		if billingRead {
+			query += " FOR SHARE OF a"
 		}
-		if err == nil {
-			err = lookup()
+		err = lookup()
+		if err == nil && !billingRead {
+			err = spendTenantLock(ctx, tx, p.merchant)
+			if err == nil {
+				err = lookup()
+			}
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "invalid_credential", "Invalid, disabled or expired credential.")
@@ -145,6 +149,10 @@ func (s *server) productAccess(kind string, next productHandler) http.HandlerFun
 		}
 		if err = tx.Commit(); err != nil {
 			memberStorageError(w)
+			return
+		}
+		if file, ok := body.(settlementCSV); ok {
+			file.write(w)
 			return
 		}
 		respond(w, status, body)

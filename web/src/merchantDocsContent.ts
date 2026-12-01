@@ -82,6 +82,11 @@ export const endpoints: Endpoint[] = [
     method: "get", path: "/collection-exceptions", uri: "/collection-exceptions", output: {
       data: [{ kind: "payment_confirmation_pending", payment_id: paymentID, subject_id: paymentID, at: "2026-01-01T12:05:00Z" }],
     } },
+  { id:"user-bill", title:["Read a product user's statement","查询产品用户账单"],
+    note:["Use the product application key and the user reference from your authenticated session. Amounts are USD cents. Use the same snapshot and next_before as before when paging.","使用产品应用密钥。从产品登录会话取得用户编号。金额单位为美元美分；翻页时保留 snapshot，并把 next_before 传作 before。"],
+    method:"get",path:"/agent-pay/billing",uri:"/agent-pay/billing?user_ref=customer-17&period=2026-01",output:{period:"2026-01",currency:"USD",snapshot:"0",summary:{purchase_count:0,refund_count:0,purchase_minor:0,fee_minor:0,refund_minor:0,net_minor:0,closing_hold_minor:0,possible_undated_purchases:0},entries:[]}},
+  { id:"user-bill-order",title:["View a billed purchase","查看账单原单"],note:["Replace the intent ID with a statement entry’s intent_id. The order reflects its current status.","使用明细中的 intent_id 查询原单。原单显示当前状态。"],
+    method:"get",path:"/agent-pay/billing/orders/{id}",uri:"/agent-pay/billing/orders/spend_example?user_ref=customer-17",output:{id:"spend_example",order_ref:"report-101",app_id:"app_example",app_name:"Reports",user_ref:"customer-17",state:"refunded",rail:"card",payee:"reports.example",account_id:"fund_example",total_minor:1205,purchase_minor:1200,fee_minor:5,receipt:"sale_example",refund_receipt:"return_example",reason:"",created_at:"2026-01-01T12:01:00Z",updated_at:"2026-02-02T00:02:00Z"}},
   { id: "spend-capabilities", title: ["Discover Agent spending permissions", "查询 Agent 消费权限"],
     note: ["Use the spending grant issued in Agent payments. Inspect authorized accounts, offers and remaining budget before quoting.",
       "使用商户在 Agent 支付页签发的消费授权。先核对可用付款账户、商品和剩余预算，再报价。"],
@@ -125,6 +130,7 @@ export function requestExample(endpoint: Endpoint, language: SampleLanguage) {
   let credential = "FLOWXPAY_API_KEY";
   if (endpoint.path.startsWith("/insights/")) credential = "FLOWXPAY_INSIGHT_KEY";
   if (endpoint.path.startsWith("/agent-pay/")) credential = "FLOWXPAY_SPEND_KEY";
+  if (endpoint.path.startsWith("/agent-pay/billing")) credential = "FLOWXPAY_APP_KEY";
   const body = endpoint.body && JSON.stringify(endpoint.body);
   if (language === "cURL") {
     const lines = ['curl -sS -i "${FLOWXPAY_BASE_URL}' + uri + '"', '  -H "Authorization: Bearer ${' + credential + '}"'];

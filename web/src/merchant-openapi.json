@@ -72,6 +72,157 @@
     }
   },
   "paths": {
+    "/agent-pay/billing": {
+      "get": {
+        "operationId": "productUserBill",
+        "summary": "List UTC sandbox statement entries, totals and closing holds",
+        "parameters": [
+          {
+            "name": "user_ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use the user reference from the product's authenticated session."
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "UTC YYYY-MM through the current month, or undated. Defaults to the current UTC month."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exclusive next_before cursor. Supply the original snapshot."
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque numeric watermark returned by the first page. Reuse for export and pagination."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ApplicationKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped sandbox statement data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentBill"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "X-Bill-Snapshot": {
+                "description": "CSV snapshot.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Next-After": {
+                "description": "Next CSV cursor; absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/billing/orders/{id}": {
+      "get": {
+        "operationId": "productUserBillOrder",
+        "summary": "Read original sandbox purchase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use the user reference from the product's authenticated session."
+          }
+        ],
+        "security": [
+          {
+            "ApplicationKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped sandbox statement data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentBillOrder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/agent-pay/authorizations": {
       "get": {
         "operationId": "listProductUserAuthorizations",
@@ -2206,9 +2357,187 @@
       }
     },
     "schemas": {
-      "Reference": {
-        "type": "string",
-        "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
+      "AgentBill": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "currency": {
+            "const": "USD"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "next_before": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AgentBillSummary"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentBillEntry"
+            }
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "period",
+          "currency",
+          "snapshot",
+          "summary",
+          "entries"
+        ]
+      },
+      "AgentBillSummary": {
+        "type": "object",
+        "properties": {
+          "purchase_count": {
+            "type": "integer"
+          },
+          "refund_count": {
+            "type": "integer"
+          },
+          "purchase_minor": {
+            "type": "integer"
+          },
+          "fee_minor": {
+            "type": "integer"
+          },
+          "refund_minor": {
+            "type": "integer"
+          },
+          "net_minor": {
+            "type": "integer"
+          },
+          "possible_undated_purchases": {
+            "type": "integer"
+          },
+          "closing_hold_minor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "purchase_count",
+          "refund_count",
+          "purchase_minor",
+          "fee_minor",
+          "refund_minor",
+          "net_minor",
+          "possible_undated_purchases",
+          "closing_hold_minor"
+        ]
+      },
+      "AgentBillEntry": {
+        "type": "object",
+        "properties": {
+          "entry_id": {
+            "type": "string"
+          },
+          "booked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "enum": [
+              "purchase",
+              "refund",
+              "reserve",
+              "release",
+              "adjust",
+              "opening_hold"
+            ]
+          },
+          "intent_id": {
+            "type": "string"
+          },
+          "order_ref": {
+            "type": "string"
+          },
+          "app_id": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string"
+          },
+          "user_ref": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "purchase_minor": {
+            "type": "integer"
+          },
+          "fee_minor": {
+            "type": "integer"
+          },
+          "refund_minor": {
+            "type": "integer"
+          },
+          "net_minor": {
+            "type": "integer"
+          },
+          "hold_delta_minor": {
+            "type": "integer"
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "legacy",
+              "recorded"
+            ]
+          }
+        },
+        "required": [
+          "entry_id",
+          "booked_at",
+          "kind",
+          "intent_id",
+          "order_ref",
+          "app_id",
+          "app_name",
+          "user_ref",
+          "account_id",
+          "payee",
+          "purchase_minor",
+          "fee_minor",
+          "refund_minor",
+          "net_minor",
+          "hold_delta_minor",
+          "receipt",
+          "source"
+        ]
       },
       "Error": {
         "type": "object",
@@ -2232,6 +2561,102 @@
             }
           }
         }
+      },
+      "AgentBillOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order_ref": {
+            "type": "string"
+          },
+          "app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "rail": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "total_minor": {
+            "type": "integer"
+          },
+          "purchase_minor": {
+            "type": "integer"
+          },
+          "fee_minor": {
+            "type": "integer"
+          },
+          "receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refund_receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "order_ref",
+          "app_id",
+          "app_name",
+          "user_ref",
+          "state",
+          "rail",
+          "payee",
+          "account_id",
+          "total_minor",
+          "purchase_minor",
+          "fee_minor",
+          "receipt",
+          "refund_receipt",
+          "reason",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "Reference": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
       },
       "ProductConsentInput": {
         "type": "object",

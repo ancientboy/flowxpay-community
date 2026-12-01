@@ -8,6 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PATHS = (
+    "/agent-pay/billing", "/agent-pay/billing/orders/{id}",
     "/agent-pay/authorizations", "/agent-pay/authorizations/{id}/revoke", "/agent-pay/consent", "/agent-pay/authorizations/{id}/exchange",
     "/agent-pay/capabilities", "/agent-pay/quotes", "/agent-pay/intents", "/agent-pay/intents/{id}",
     "/insights/balances","/insights/recovery","/insights/webhooks",

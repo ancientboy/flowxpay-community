@@ -204,6 +204,7 @@ func spendJSON(ctx context.Context, tx *sql.Tx, query string, args ...any) (json
 }
 func (s *server) registerSpendRoutes(m *http.ServeMux) {
 	s.registerProductRoutes(m)
+	registerAgentBilling(s, m)
 	m.HandleFunc("GET /sandbox/workspace/agent-pay", s.authorizeMember(readInventory, spendWorkspace))
 	m.HandleFunc("POST /sandbox/workspace/agent-pay/offers", s.authorizeMember(manageAPIKeys, registerSpendOffer))
 	m.HandleFunc("POST /sandbox/workspace/agent-pay/accounts", s.authorizeMember(manageAPIKeys, connectSpendAccount))

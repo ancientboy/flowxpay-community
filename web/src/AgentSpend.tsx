@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { activationGuide } from "./agentActivationGuide";
+import { AgentApplications, type AgentApplication } from "./AgentApplications";
 import { Dialog } from "./Dialog";
 import {
   InventoryForm,
@@ -38,6 +39,8 @@ type Grant = {
   approver: string;
 };
 type Intent = {
+  app_name?: string;
+  user_ref?: string;
   id: string;
   order_ref: string;
   grant_id: string;
@@ -67,6 +70,7 @@ type Intent = {
   }[];
 };
 type Model = {
+  applications?: AgentApplication[];
   accounts: Account[];
   providers: Provider[];
   offers: Offer[];
@@ -215,6 +219,7 @@ export function AgentSpend({
                 </WorkspaceTable>
               )}
             </section>
+            <AgentApplications token={token} admin={admin} applications={data.applications ?? []} accounts={data.accounts.filter(a=>a.enabled).map(a=>({id:a.id,name:text(a.provider)}))} payees={[...new Set(data.offers.map(o=>o.payee))]} refresh={state.refresh}/>
             <section className="workspace-panel">
               <div className="heading panel-heading">
                 <h2>{l("支付授权", "Spending grants")}</h2>
@@ -308,6 +313,7 @@ export function AgentSpend({
                       {i.order_ref}
                       <br />
                       <small>{i.payee}</small>
+                      {i.app_name && <div className="muted small">{i.app_name} · {i.user_ref}</div>}
                     </td>
                     <td>{money(i.total_usd_minor)}</td>
                     <td>

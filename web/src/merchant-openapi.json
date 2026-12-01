@@ -72,6 +72,325 @@
     }
   },
   "paths": {
+    "/agent-pay/authorizations": {
+      "get": {
+        "operationId": "listProductUserAuthorizations",
+        "summary": "List authorizations for a signed-in product user",
+        "security": [
+          {
+            "ApplicationKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 records ordered by ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next_after"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "agent_name": {
+                            "type": "string"
+                          },
+                          "per_order": {
+                            "type": "integer"
+                          },
+                          "monthly": {
+                            "type": "integer"
+                          },
+                          "grant_expires_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "enum": [
+                              "pending",
+                              "approved",
+                              "denied",
+                              "revoked",
+                              "expired"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "next_after": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startProductConsent",
+        "summary": "Start consent for the user authenticated by the merchant product",
+        "security": [
+          {
+            "ApplicationKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OnboardingIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductConsentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductConsentLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/authorizations/{id}/revoke": {
+      "post": {
+        "operationId": "revokeProductConsent",
+        "summary": "Revoke a consent for the signed-in product user",
+        "security": [
+          {
+            "ApplicationKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "user_ref"
+                ],
+                "properties": {
+                  "user_ref": {
+                    "$ref": "#/components/schemas/Reference"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "decision"
+                  ],
+                  "properties": {
+                    "decision": {
+                      "const": "revoked"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/consent": {
+      "get": {
+        "operationId": "viewProductConsent",
+        "summary": "Read the consent shown to the signed-in user",
+        "security": [
+          {
+            "BrowserConsent": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductConsentView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "decideProductConsent",
+        "summary": "Record the explicit decision of the user",
+        "security": [
+          {
+            "BrowserConsent": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "approved",
+                      "denied"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "decision"
+                  ],
+                  "properties": {
+                    "decision": {
+                      "enum": [
+                        "approved",
+                        "denied"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agent-pay/authorizations/{id}/exchange": {
+      "post": {
+        "operationId": "exchangeProductConsent",
+        "summary": "Exchange the verifier after user approval",
+        "security": [
+          {
+            "AgentVerifier": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sandbox result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "grant_id",
+                    "secret"
+                  ],
+                  "properties": {
+                    "grant_id": {
+                      "$ref": "#/components/schemas/Reference"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/agent-pay/capabilities": {
       "get": {
         "operationId": "getSpendCapabilities",
@@ -126,6 +445,12 @@
                     "authorization": {
                       "type": "object",
                       "properties": {
+                        "app_id": {
+                          "$ref": "#/components/schemas/Reference"
+                        },
+                        "user_ref": {
+                          "$ref": "#/components/schemas/Reference"
+                        },
                         "accounts": {
                           "type": "array",
                           "items": {
@@ -1863,35 +2188,24 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Dedicated revocable fxg_ sandbox application credential."
+      },
+      "ApplicationKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Product server secret (fxapp_)."
+      },
+      "BrowserConsent": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Short-lived confirmation link secret delivered to the signed-in user."
+      },
+      "AgentVerifier": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "64 lowercase hexadecimal characters generated privately by the Agent. SHA-256 of these ASCII bytes, encoded as unpadded base64url, is the public code_challenge."
       }
     },
     "schemas": {
-      "SpendOffer": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "$ref": "#/components/schemas/Reference"
-          },
-          "payee": {
-            "$ref": "#/components/schemas/Reference"
-          },
-          "amount_usd_minor": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "card_merchant": {
-            "type": "string"
-          },
-          "wallet_destination": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "payee",
-          "amount_usd_minor"
-        ]
-      },
       "Reference": {
         "type": "string",
         "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
@@ -1918,6 +2232,144 @@
             }
           }
         }
+      },
+      "ProductConsentInput": {
+        "type": "object",
+        "required": [
+          "user_ref",
+          "agent_name",
+          "code_challenge",
+          "per_order",
+          "monthly"
+        ],
+        "properties": {
+          "user_ref": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "agent_name": {
+            "type": "string"
+          },
+          "code_challenge": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "per_order": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          },
+          "monthly": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          }
+        }
+      },
+      "ProductConsentLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "approval_path"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "approval_path": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductConsentView": {
+        "type": "object",
+        "required": [
+          "id",
+          "application",
+          "user_ref",
+          "agent_name",
+          "accounts",
+          "payee",
+          "per_order",
+          "monthly",
+          "decision",
+          "expires_at",
+          "grant_expires_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "application": {
+            "type": "string"
+          },
+          "user_ref": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "agent_name": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          },
+          "payee": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "per_order": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          },
+          "monthly": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          },
+          "decision": {
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "revoked"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "grant_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SpendOffer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "payee": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "amount_usd_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "card_merchant": {
+            "type": "string"
+          },
+          "wallet_destination": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payee",
+          "amount_usd_minor"
+        ]
       },
       "SpendQuote": {
         "type": "object",
@@ -2040,6 +2492,24 @@
       "SpendIntent": {
         "type": "object",
         "properties": {
+          "app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/Reference"
           },

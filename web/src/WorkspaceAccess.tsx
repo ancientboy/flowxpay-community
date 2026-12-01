@@ -6,6 +6,7 @@ import { memberAPI, memberPortal, memberLogin } from "./memberEnvironment";
 export const base = memberAPI;
 
 export interface MemberSession {
+  business_profile?: "agent" | "combined" | "payments";
   id: string;
   merchant_id: string;
   name: string;

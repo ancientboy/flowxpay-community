@@ -83,7 +83,7 @@ func (s *server) insight(next platformHandler) http.HandlerFunc {
 		var merchant, keyID string
 		var lastUsed *time.Time
 		err = tx.QueryRowContext(r.Context(), `SELECT k.merchant_id,k.id,k.last_used_at FROM sandbox_insight_keys k JOIN merchant_members m
-  ON (m.merchant_id,m.id)=(k.merchant_id,k.created_by) WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='admin'`, digest[:]).Scan(&merchant, &keyID, &lastUsed)
+  ON (m.merchant_id,m.id)=(k.merchant_id,k.created_by) JOIN merchants org ON org.id=k.merchant_id WHERE org.business_profile<>'agent' AND k.key_hash=$1 AND k.revoked_at IS NULL AND m.disabled_at IS NULL AND m.role='admin'`, digest[:]).Scan(&merchant, &keyID, &lastUsed)
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "inactive_insight_key", "Inactive insight key.")
 			return

@@ -24,6 +24,8 @@ if (import.meta.env.MODE === "community-demo") {
     window.history.replaceState(null, "", url);
   }
   void import("./demo/DemoApp").then(({ App: DemoApp }) => mount(DemoApp));
+} else if (window.location.pathname === "/agent-consent") {
+  void import("./AgentConsent").then(({ AgentConsent }) => mount(AgentConsent));
 } else {
   mount(App);
 }

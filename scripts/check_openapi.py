@@ -101,6 +101,9 @@ def check(document):
                                 "/sandbox/ops/dashboard")) or handler.startswith("s.platformOperation("):
                 actual[method, path] = (
                     [{"WorkspaceSession": []}] if handler.startswith(("s.authorizeMember(", "s.settlementRoute(", "s.settlementReport(s.authorizeMember("))
+                    else [{"ApplicationKey": []}] if handler.startswith('s.productAccess("app",')
+                    else [{"BrowserConsent": []}] if handler.startswith('s.productAccess("browser",')
+                    else [{"AgentVerifier": []}] if handler.startswith('s.productAccess("agent",')
                     else [{"SpendGrant": []}] if handler.startswith("s.spendAuth(")
                     else [{"InsightKey": []}] if handler.startswith("s.insight(")
                     else [{"SandboxKey": []}] if handler.startswith(("s.authorize(", "s.service("))

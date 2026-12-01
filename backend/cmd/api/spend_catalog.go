@@ -94,6 +94,8 @@ type spendCandidate struct {
 	Priority int    `json:"priority"`
 }
 type spendGrant struct {
+	App      string   `json:"app_id,omitempty"`
+	User     string   `json:"user_ref,omitempty"`
 	ID       string   `json:"id"`
 	Merchant string   `json:"merchant_id"`
 	Accounts []string `json:"accounts"`
@@ -165,7 +167,7 @@ func (s *server) spendAuth(next spendHandler) http.HandlerFunc {
 		}
 		var raw []byte
 		if err == nil {
-			err = tx.QueryRowContext(ctx, `SELECT to_jsonb(g)-'key_hash' FROM spend_grants g WHERE key_hash=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()`, digest[:]).Scan(&raw)
+			err = tx.QueryRowContext(ctx, `SELECT (to_jsonb(g)-'key_hash') || jsonb_strip_nulls(jsonb_build_object('app_id',c.app_id,'user_ref',c.user_ref)) FROM spend_grants g JOIN merchants org ON org.id=g.merchant_id LEFT JOIN spend_consents c ON c.grant_id=g.id WHERE org.business_profile<>'payments' AND g.key_hash=$1 AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()`, digest[:]).Scan(&raw)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "invalid_spend_grant", "Use an active spending grant.")
@@ -201,6 +203,7 @@ func spendJSON(ctx context.Context, tx *sql.Tx, query string, args ...any) (json
 	return b, err
 }
 func (s *server) registerSpendRoutes(m *http.ServeMux) {
+	s.registerProductRoutes(m)
 	m.HandleFunc("GET /sandbox/workspace/agent-pay", s.authorizeMember(readInventory, spendWorkspace))
 	m.HandleFunc("POST /sandbox/workspace/agent-pay/offers", s.authorizeMember(manageAPIKeys, registerSpendOffer))
 	m.HandleFunc("POST /sandbox/workspace/agent-pay/accounts", s.authorizeMember(manageAPIKeys, connectSpendAccount))
@@ -216,6 +219,6 @@ func (s *server) registerSpendRoutes(m *http.ServeMux) {
 
 func monthlySpendUsed(ctx context.Context, tx *sql.Tx, grant string) (int64, error) {
 	var used int64
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(sum(total),0) FROM spend_intents WHERE grant_id=$1 AND period=date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date AND state IN ('awaiting_approval','queued','unknown','succeeded','refunded')`, grant).Scan(&used)
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(sum(total),0) FROM spend_intents WHERE (grant_id=$1 OR grant_id IN (SELECT related.grant_id FROM spend_consents current_consent JOIN spend_consents related USING(app_id,user_ref) WHERE current_consent.grant_id=$1)) AND period=date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date AND state IN ('awaiting_approval','queued','unknown','succeeded','refunded')`, grant).Scan(&used)
 	return used, err
 }

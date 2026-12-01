@@ -10,7 +10,7 @@ import { platformAPI, productionOperations } from "./platformEnvironment";
 
 const path = platformAPI + "/merchants";
 
-export interface PlatformMerchant { id: string; name: string; sites: number; accounts: number; active?: boolean; login_status?: string; collection_ready?: boolean; payout_ready?: boolean }
+export interface PlatformMerchant { business_profile?:"agent"|"payments"|"combined"; id: string; name: string; sites: number; accounts: number; active?: boolean; login_status?: string; collection_ready?: boolean; payout_ready?: boolean }
 
 export function PlatformMerchantCards({ merchants, configure }: {
   merchants: PlatformMerchant[];
@@ -26,6 +26,7 @@ export function PlatformMerchantCards({ merchants, configure }: {
         <h3><button type="button" className="text-button platform-card-link wrap" onClick={() => configure(item.id)}>
           {item.name}
         </button></h3>
+        {item.business_profile && <span className="muted small">{item.business_profile==="agent" ? (zh?"仅 Agent 支付":"Agent spending only") : item.business_profile==="payments" ? (zh?"仅传统收付":"Traditional payments only") : (zh?"传统收付和 Agent 支付":"Payments and Agent spending")}</span>}
         {item.login_status && <dl className="merchant-readiness">
           <div><dt>{zh ? "后台登录" : "Portal login"}</dt><dd>{login[item.login_status as keyof typeof login] ?? (zh ? "待配置" : "Setup required")}</dd></div>
           <div><dt>{t("Collection")}</dt><dd className={item.collection_ready ? "tag green" : "tag gray"}>{item.collection_ready ? t("Ready for orders") : (zh ? "不可交易" : "Unavailable")}</dd></div>
@@ -44,8 +45,9 @@ export function PlatformMerchantCards({ merchants, configure }: {
 }
 
 export interface AdminInvitation {
+  business_profile?: "combined"|"agent"|"payments";
   merchant_id: string;
-  site_id: string;
+  site_id?: string;
   invite_version: number;
   invite_status: "pending" | "accepted" | "expired";
   expires_at: string;
@@ -165,7 +167,8 @@ export function MerchantOnboarding({ session, close, created, configure }: {
 }
 
 function OnboardingFields() {
-  const { t } = useLocale();
+  const [profile,setProfile] = useState("combined");
+  const { t, locale } = useLocale();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [site, setSite] = useState<string>();
@@ -175,6 +178,12 @@ function OnboardingFields() {
   const defaultAdmin = at > 0 ? Array.from(emailName.slice(0, at)).slice(0, 100).join("") : "";
 
   return <>
+    {!productionOperations && <><label htmlFor="business-profile">{locale==="zh-CN"?"开通业务":"Enabled business"}</label>
+      <select id="business-profile" name="business_profile" value={profile} onChange={e=>setProfile(e.target.value)}>
+        <option value="combined">{locale==="zh-CN"?"传统收付和 Agent 支付":"Payments and Agent spending"}</option>
+        <option value="agent">{locale==="zh-CN"?"仅 Agent 支付":"Agent spending only"}</option>
+        <option value="payments">{locale==="zh-CN"?"仅传统收付":"Traditional payments only"}</option>
+      </select></>}
     <label htmlFor="onboard-name">{t("Merchant name")}</label>
     <input id="onboard-name" name="name" data-dialog-focus required maxLength={100}
       value={name} onChange={event => setName(event.target.value)} />
@@ -185,7 +194,7 @@ function OnboardingFields() {
     <details className="form-options">
       <summary>{t(productionOperations ? "Customize administrator name" : "Customize site and administrator names")}</summary>
       <div className="workspace-fields">
-        {!productionOperations && <><label htmlFor="onboard-site">{t("Default site name")}</label>
+        {!productionOperations && profile!=="agent" && <><label htmlFor="onboard-site">{t("Default site name")}</label>
         <input id="onboard-site" name={site === undefined ? undefined : "site_name"} maxLength={100} placeholder={name.trim()}
           value={site ?? name.trim()} onChange={event => setSite(event.target.value)} /></>}
         <label htmlFor="onboard-admin">{t("Administrator name")}</label>
@@ -233,7 +242,7 @@ export function AdminInvitationResult({ invitation, apiKey, close, configure }: 
     <div className="payment-form">
       <p className="wrap">{t("Merchant ID")} · {merchant}</p>
       {delivery && <CopyOnboardingDetails contents={delivery} />}
-      {configure && <section className="result-section">
+      {configure && invitation.business_profile!=="agent" && <section className="result-section">
         <h3>{t("Initial sandbox API key")}</h3>
         {apiKey ? <>
           <p>{t("Copy this sandbox key now. This is the only time its secret is shown.")}</p>
@@ -314,13 +323,20 @@ function OneTimeValue({ id, label, copyLabel, value }: { id: string; label: stri
 export function MerchantAdminInvitation({ session, invitation, refresh }: {
   session: PlatformSession; invitation: AdminInvitation; refresh: () => void;
 }) {
-  const { t, dateTime } = useLocale();
+  const { t, dateTime, locale } = useLocale();
+  const [expanding,setExpanding]=useState(false);
   const [reissuing, setReissuing] = useState(false);
   const [issued, setIssued] = useState<AdminInvitation>();
   const status = { pending: "Awaiting activation", expired: "Invitation expired", accepted: "Administrator activated" } as const;
   const close = () => { setReissuing(false); refresh(); };
   return <div>
     <h3>{t("Merchant workspace activation")}</h3>
+    {!productionOperations && invitation.business_profile && invitation.business_profile!=="combined" && session.role==="operator" &&
+      <button className="secondary" onClick={()=>setExpanding(true)}>{invitation.business_profile==="agent" ? (locale==="zh-CN"?"增开传统收付":"Enable traditional payments") : (locale==="zh-CN"?"增开 Agent 支付":"Enable Agent spending")}</button>}
+    {expanding && <InventoryForm token={session.token} path={path+"/"+invitation.merchant_id+"/business"}
+      title={locale==="zh-CN"?"增开商户业务":"Enable merchant business"} submitLabel="Confirm" close={()=>setExpanding(false)}
+      payload={()=>({enable:invitation.business_profile==="agent"?"payments":"agent"})} created={()=>{setExpanding(false);refresh()}}>
+      <p>{locale==="zh-CN"?"使用现有商户号开通第二项沙盒业务。":"Add a second sandbox business to this merchant account."}</p></InventoryForm>}
     <p>{t(status[invitation.invite_status])}
       {invitation.invite_status === "pending" && <span className="muted small"> · {t("Expires")} {dateTime(invitation.expires_at)}</span>}
     </p>

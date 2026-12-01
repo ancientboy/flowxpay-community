@@ -163,10 +163,13 @@ function Parameters({ values, zh, label = "Request parameters" }: { values: Para
   </div>;
 }
 
-export function MerchantDocs() {
+export function MerchantDocs({ profile }: { profile?: "agent" | "payments" | "combined" } = {}) {
   const { t, locale } = useLocale();
   const zh = locale === "zh-CN";
-  const [selected, select] = useState(endpoints[0].id);
+  const agentOnly = profile === "agent";
+  const showAgent = profile !== "payments";
+  function visiblePath(path: string) { return path.startsWith("/agent-pay/") ? showAgent : !agentOnly; }
+  const [selected, select] = useState(agentOnly ? "spend-capabilities" : endpoints[0].id);
   const [language, setLanguage] = useState<SampleLanguage>("cURL");
   const endpoint = endpoints.find(item => item.id === selected);
   const docs = endpoint && detail(endpoint);
@@ -179,26 +182,34 @@ export function MerchantDocs() {
   return <div className="merchant-docs">
     <section className="workspace-panel docs-intro">
       <div className="heading"><h2>{t("Merchant integration")}</h2>
-        <div className="header-actions"><LanguageSelect id="merchant-docs-language" /><button type="button" className="secondary" onClick={() => download(json(merchantContract) + "\n", "flowxpay-merchant-openapi.json", "application/json")}>
+        <div className="header-actions"><LanguageSelect id="merchant-docs-language" /><button type="button" className="secondary" onClick={() => download(json({ ...merchantContract, paths: Object.fromEntries(Object.entries(merchantContract.paths).filter(([path]) => visiblePath(path))), ...(agentOnly ? {webhooks: {}, security: [{SpendGrant: []}]} : {}) }) + "\n", "flowxpay-merchant-openapi.json", "application/json")}>
           <DownloadSimple size={17} aria-hidden="true" />{t("Download OpenAPI")}
         </button></div>
       </div>
-      <p>{choose(coverage, zh)}</p><p>{choose(siteAttribution, zh)}</p><p className="muted">{choose(intro, zh)}</p><p className="muted">{choose(signing, zh)}</p>
+      {!agentOnly && <><p>{choose(coverage, zh)}</p><p>{choose(siteAttribution, zh)}</p><p className="muted">{choose(intro, zh)}</p><p className="muted">{choose(signing, zh)}</p></>}
       <nav className="guide-jumps" aria-label={zh ? "本页目录" : "On this page"}>
-        <button className="text-button" onClick={() => { if (signingBlock.current) { signingBlock.current.open = true; signingBlock.current.querySelector("summary")?.focus(); } }}>{zh ? "请求签名" : "Request signing"}</button>
+        {!agentOnly && <><button className="text-button" onClick={() => { if (signingBlock.current) { signingBlock.current.open = true; signingBlock.current.querySelector("summary")?.focus(); } }}>{zh ? "请求签名" : "Request signing"}</button>
         <button className="text-button" onClick={() => jumpToEndpoint("create-payment")}>{zh ? "代收" : "Collections"}</button>
-        <button className="text-button" onClick={() => jumpToEndpoint("create-refund")}>{zh ? "退款" : "Refunds"}</button>
-        <button className="text-button" onClick={() => jumpToEndpoint("spend-capabilities")}>{zh ? "Agent 消费 API" : "Agent spending API"}</button>
-        <a href={activationGuide(zh)}>{zh ? "发卡通道开通指南" : "Card issuing activation guide"}</a>
-        <button className="text-button" onClick={() => jumpToEndpoint("webhook")}>{zh ? "回调验签" : "Verify webhook"}</button>
+        <button className="text-button" onClick={() => jumpToEndpoint("create-refund")}>{zh ? "退款" : "Refunds"}</button></>}
+        {showAgent && <><button className="text-button" onClick={() => jumpToEndpoint("spend-capabilities")}>{zh ? "Agent 消费 API" : "Agent spending API"}</button>
+        <a href={activationGuide(zh)}>{zh ? "发卡通道开通指南" : "Card issuing activation guide"}</a></>}
+        {!agentOnly && <button className="text-button" onClick={() => jumpToEndpoint("webhook")}>{zh ? "回调验签" : "Verify webhook"}</button>}
       </nav>
-      <details ref={signingBlock} className="docs-signing"><summary>{t("Sandbox request signing")}</summary><p className="muted">{choose(sandboxSignature, zh)}</p><Code source={signedRequestNode} /></details>
+      {showAgent && <details className="docs-signing"><summary>{zh ? "产品应用如何接入用户授权" : "Integrate a product with user consent"}</summary>
+        <ol>
+          <li>{zh ? "管理员连接付款账户，在 Agent 支付页创建产品应用。应用密钥只保存在产品服务端。" : "Connect funding accounts and create a product application in Agent payments. Keep its key on the product server."}</li>
+          <li>{zh ? "Agent 用 MCP 的 authorization_challenge 生成公开挑战值。产品后端从当前登录会话取得用户编号，用应用密钥提交授权申请。" : "The Agent generates a public challenge with authorization_challenge. The product backend starts consent with its application key and user reference from the signed-in session."} <code>POST /v1/agent-pay/authorizations</code></li>
+          <li>{zh ? "只把 approval_path 交给当前用户的浏览器。用户核对产品、Agent、收款方和额度，再同意或拒绝。只把申请 ID 交给 Agent。" : "Deliver approval_path only to the signed-in user’s browser. They review the product, Agent, payee and limits. Give the Agent only the request ID."}</li>
+          <li>{zh ? "Agent 用 connect_authorization 连接原申请，再报价和提交。用户可通过产品撤销原申请，商户管理员也可在后台撤销授权。" : "The Agent calls connect_authorization, then quotes and submits purchases. The product can revoke the user's request and a merchant admin can revoke the grant."} <code>POST /v1/agent-pay/authorizations/{'{id}'}/revoke</code></li>
+        </ol><p>{zh ? "下载 OpenAPI 可查看请求字段和四种凭据的用途。" : "Download the OpenAPI contract for request fields and credential types."}</p>
+      </details>}
+      {!agentOnly && <details ref={signingBlock} className="docs-signing"><summary>{t("Sandbox request signing")}</summary><p className="muted">{choose(sandboxSignature, zh)}</p><Code source={signedRequestNode} /></details>}
     </section>
     <section className="workspace-panel docs-reference">
       <div className="docs-select"><label htmlFor="docs-endpoint">{t("Endpoint")}</label>
         <select id="docs-endpoint" value={selected} onChange={event => select(event.target.value)}>
-          {endpoints.map(item => <option key={item.id} value={item.id}>{choose(item.title, zh)}</option>)}
-          <option value="webhook">{t("Webhook verification")}</option>
+          {endpoints.filter(item => visiblePath(item.path)).map(item => <option key={item.id} value={item.id}>{choose(item.title, zh)}</option>)}
+          {!agentOnly && <option value="webhook">{t("Webhook verification")}</option>}
         </select>
       </div>
       {endpoint && docs ? <article key={endpoint.id}>

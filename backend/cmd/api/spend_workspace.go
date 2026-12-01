@@ -8,17 +8,18 @@ import (
 	"time"
 )
 
-const spendView = `SELECT i.id,i.order_ref,i.grant_id,i.quote_id,i.state,i.account_id,i.total AS total_usd_minor,q.amount AS amount_usd_minor,i.total-q.amount AS fee_usd_minor,q.policy AS selection_policy,q.offer,q.payee,q.destination,q.rail,i.created_at,i.updated_at,i.approved_by,i.receipt,i.refund_receipt,i.refunded_by,i.reason,
+const spendView = `SELECT i.id,i.order_ref,consent.app_id,product.name AS app_name,consent.user_ref,i.grant_id,i.quote_id,i.state,i.account_id,i.total AS total_usd_minor,q.amount AS amount_usd_minor,i.total-q.amount AS fee_usd_minor,q.policy AS selection_policy,q.offer,q.payee,q.destination,q.rail,i.created_at,i.updated_at,i.approved_by,i.receipt,i.refund_receipt,i.refunded_by,i.reason,
  (SELECT phase FROM spend_lithic_jobs l WHERE l.intent_id=i.id) AS provider_phase,
  COALESCE((SELECT jsonb_build_object('asset','USD','network','lithic-sandbox','atomic_amount',q.amount,'verified',true) FROM spend_lithic_jobs l WHERE l.intent_id=i.id AND l.purchase_token=i.receipt), (SELECT jsonb_build_object('asset',pr.asset,'network',pr.network,'atomic_amount',pr.atomic_amount,'verified',true) FROM spend_sim_proofs pr JOIN spend_provider_receipts e ON e.attempt_id=pr.attempt_id WHERE e.receipt=i.receipt)) AS settlement_evidence,
  COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.created_at,t.id) FROM spend_attempts t WHERE t.intent_id=i.id),'[]') AS attempts
- FROM spend_intents i JOIN spend_quotes q ON q.id=i.quote_id `
+ FROM spend_intents i JOIN spend_quotes q ON q.id=i.quote_id LEFT JOIN spend_consents consent ON consent.grant_id=i.grant_id LEFT JOIN spend_apps product ON product.id=consent.app_id `
 
 func spendWorkspace(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
 	queries := map[string]string{
-		"accounts": `SELECT a.id,a.provider,a.enabled,a.behavior,a.opening_minor,` + spendAvailable + ` AS available_minor FROM spend_accounts a WHERE a.merchant_id=$1 ORDER BY a.provider`,
-		"grants":   `SELECT g.id,g.label,g.accounts,g.payees,g.per_order,g.monthly,g.approval_above,g.approver,g.can_pay,g.expires_at,g.created_by,g.revoked_by,g.revoked_at FROM spend_grants g WHERE g.merchant_id=$1 ORDER BY g.created_at DESC`,
-		"intents":  spendView + `WHERE i.merchant_id=$1 ORDER BY i.created_at DESC,i.id LIMIT 100`,
+		"applications": `SELECT id,name,accounts,payee,per_order,monthly,disabled_at FROM spend_apps WHERE merchant_id=$1 ORDER BY name`,
+		"accounts":     `SELECT a.id,a.provider,a.enabled,a.behavior,a.opening_minor,` + spendAvailable + ` AS available_minor FROM spend_accounts a WHERE a.merchant_id=$1 ORDER BY a.provider`,
+		"grants":       `SELECT g.id,g.label,g.accounts,g.payees,g.per_order,g.monthly,g.approval_above,g.approver,g.can_pay,g.expires_at,g.created_by,g.revoked_by,g.revoked_at FROM spend_grants g WHERE g.merchant_id=$1 ORDER BY g.created_at DESC`,
+		"intents":      spendView + `WHERE i.merchant_id=$1 ORDER BY i.created_at DESC,i.id LIMIT 100`,
 	}
 	offers, err := availableSpendOffers(r.Context(), tx, m.MerchantID)
 	if err != nil {

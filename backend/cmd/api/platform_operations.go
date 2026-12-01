@@ -30,6 +30,7 @@ func (s *server) registerPlatformOperations(mux *http.ServeMux) {
 	mux.HandleFunc("GET /sandbox/ops/merchants/{merchant}/sites/{site}/switch/{id}", s.platformOperation(false, true, previewCollectionSwitch))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/sites/{site}/switch/{id}", s.platformOperation(true, true, confirmCollectionSwitch))
 	mux.HandleFunc("GET /sandbox/ops/merchants/{merchant}/order-fees", s.platformOperation(false, true, listPlatformOrderFees))
+	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/business", s.platformOperation(true, true, expandBusinessProfile))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/assignments", s.platformOperation(true, true, assignPlatformChannel))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes", s.platformOperation(true, true, submitPlatformRoute))
 	mux.HandleFunc("POST /sandbox/ops/merchants/{merchant}/routes/{id}/traffic", s.platformOperation(true, true, setRouteTraffic))
@@ -71,8 +72,12 @@ func (s *server) platformOperation(write, merchantRequired bool, next platformHa
 		var status int
 		var body any
 		if merchant != "" {
-			var existing string
-			err = tx.QueryRowContext(r.Context(), "SELECT id FROM merchants WHERE id=$1", merchant).Scan(&existing)
+			var profile string
+			err = tx.QueryRowContext(r.Context(), "SELECT business_profile FROM merchants WHERE id=$1", merchant).Scan(&profile)
+			if err == nil && write && profile == "agent" && r.Pattern != "POST /sandbox/ops/merchants/{merchant}/business" && r.Pattern != "POST /sandbox/ops/merchants/{merchant}/admin-invitation" {
+				fail(w, 403, "business_not_enabled", "Enable traditional payments before configuring this operation.")
+				return
+			}
 		}
 		if err == nil {
 			status, body, err = next(w, r.WithContext(context.WithValue(r.Context(), platformRoleKey{}, session.Role)), tx, session.User, merchant)

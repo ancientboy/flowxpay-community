@@ -36,7 +36,7 @@ func (s *server) apiKeyMerchant(ctx context.Context, token string) (sandboxMerch
 	var used *time.Time
 	err := s.db.QueryRowContext(ctx, `SELECT m.id,m.name,k.id,k.last_used_at,coalesce(g.account_id,''),coalesce(g.direction,''),coalesce(g.operator_id,''),k.allow_write AND coalesce(g.allow_write,false)
  FROM merchant_api_keys k JOIN merchants m ON m.id=k.merchant_id LEFT JOIN active_merchant_key_grants g ON g.id=k.grant_id
- WHERE (($1<>'' AND k.id=$1) OR ($1='' AND k.key_hash=$2)) AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>clock_timestamp())
+ WHERE (($1<>'' AND k.id=$1) OR ($1='' AND k.key_hash=$2)) AND m.business_profile<>'agent' AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>clock_timestamp())
  AND ((k.grant_id IS NULL AND NOT $3) OR (g.id IS NOT NULL AND $3))`, legacyID, digest[:], scopedToken).Scan(&m.ID, &m.Name, &id, &used, &scope.Account, &scope.Direction, &scope.Operator, &scope.Write)
 	if err != nil {
 		return m, scope, err

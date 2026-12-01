@@ -11,12 +11,12 @@ import (
 	"unicode/utf8"
 )
 
-const platformMerchantColumns = `m.id,m.name,
+const platformMerchantColumns = `m.id,m.name,m.business_profile,
 	(SELECT count(*) FROM merchant_sites WHERE merchant_id=m.id),
 	(SELECT count(*) FROM sandbox_channel_accounts WHERE merchant_id=m.id)`
 
 func scanPlatformMerchant(rows *sql.Rows, value *platformMerchant) error {
-	return rows.Scan(&value.ID, &value.Name, &value.Sites, &value.Accounts)
+	return rows.Scan(&value.ID, &value.Name, &value.Profile, &value.Sites, &value.Accounts)
 }
 
 func listPlatformMerchants(w http.ResponseWriter, r *http.Request, tx *sql.Tx, _, _ string) (int, any, error) {
@@ -47,6 +47,7 @@ func listPlatformMerchants(w http.ResponseWriter, r *http.Request, tx *sql.Tx, _
 }
 
 type onboardingInput struct {
+	Profile    string `json:"business_profile,omitempty"`
 	Name       string `json:"name"`
 	SiteName   string `json:"site_name"`
 	AdminName  string `json:"admin_name"`
@@ -54,8 +55,9 @@ type onboardingInput struct {
 }
 
 type onboardingStatus struct {
+	Profile    string    `json:"business_profile"`
 	MerchantID string    `json:"merchant_id"`
-	SiteID     string    `json:"site_id"`
+	SiteID     string    `json:"site_id,omitempty"`
 	Version    int       `json:"invite_version"`
 	ExpiresAt  time.Time `json:"expires_at"`
 	Status     string    `json:"invite_status"`
@@ -68,18 +70,18 @@ type issuedAdminInvitation struct {
 
 type issuedOnboarding struct {
 	issuedAdminInvitation
-	APIKey issuedAPIKey `json:"api_key"`
+	APIKey *issuedAPIKey `json:"api_key,omitempty"`
 }
 
-const onboardingSelect = `SELECT o.merchant_id, o.site_id, o.invite_version, i.expires_at,
+const onboardingSelect = `SELECT o.merchant_id, COALESCE(o.site_id,''), o.invite_version, i.expires_at,
 	CASE WHEN i.consumed_at IS NOT NULL THEN 'accepted'
-		WHEN i.expires_at <= clock_timestamp() THEN 'expired' ELSE 'pending' END
+		WHEN i.expires_at <= clock_timestamp() THEN 'expired' ELSE 'pending' END, (SELECT business_profile FROM merchants WHERE id=o.merchant_id)
 	FROM sandbox_merchant_onboardings o JOIN merchant_invitations i
 	ON i.merchant_id=o.merchant_id AND i.token_hash=o.invite_hash`
 
 func readOnboarding(row scanner) (onboardingStatus, error) {
 	var value onboardingStatus
-	err := row.Scan(&value.MerchantID, &value.SiteID, &value.Version, &value.ExpiresAt, &value.Status)
+	err := row.Scan(&value.MerchantID, &value.SiteID, &value.Version, &value.ExpiresAt, &value.Status, &value.Profile)
 	return value, err
 }
 
@@ -116,6 +118,12 @@ func onboardPlatformMerchant(w http.ResponseWriter, r *http.Request, tx *sql.Tx,
 		fail(w, http.StatusBadRequest, "invalid_onboarding", "Enter a merchant name and a valid administrator email. Check any optional names.")
 		return 0, nil, nil
 	}
+	if input.Profile == "combined" {
+		input.Profile = ""
+	}
+	if input.Profile != "" && input.Profile != "agent" && input.Profile != "payments" {
+		return spendError(w, 400, "invalid_profile", "Select a supported business profile.")
+	}
 	payload, err := json.Marshal(input)
 	if err != nil {
 		return 0, nil, err
@@ -145,8 +153,8 @@ func onboardPlatformMerchant(w http.ResponseWriter, r *http.Request, tx *sql.Tx,
 
 	for range idAttempts {
 		id := newPlatformNumber("M", merchantLength)
-		err = tx.QueryRowContext(ctx, `INSERT INTO merchants (id,name) VALUES ($1,$2)
-			ON CONFLICT (id) DO NOTHING RETURNING id`, id, input.Name).Scan(&merchant)
+		err = tx.QueryRowContext(ctx, `INSERT INTO merchants (id,name,business_profile) VALUES ($1,$2,COALESCE(NULLIF($3,''),'combined'))
+			ON CONFLICT (id) DO NOTHING RETURNING id`, id, input.Name, input.Profile).Scan(&merchant)
 		if !errors.Is(err, sql.ErrNoRows) {
 			break
 		}
@@ -157,10 +165,13 @@ func onboardPlatformMerchant(w http.ResponseWriter, r *http.Request, tx *sql.Tx,
 	if err != nil {
 		return 0, nil, err
 	}
-	siteID := newResourceID("site_")
-	if _, err := tx.ExecContext(ctx, `
+	siteID := ""
+	if input.Profile != "agent" {
+		siteID = newResourceID("site_")
+		if _, err := tx.ExecContext(ctx, `
 		INSERT INTO merchant_sites (id,merchant_id,name,is_default) VALUES ($1,$2,$3,true)`, siteID, merchant, input.SiteName); err != nil {
-		return 0, nil, err
+			return 0, nil, err
+		}
 	}
 	path, digest, expiry, err := issueInvitation(ctx, tx, merchant, input.AdminEmail, input.AdminName, "admin")
 	if err != nil {
@@ -168,15 +179,23 @@ func onboardPlatformMerchant(w http.ResponseWriter, r *http.Request, tx *sql.Tx,
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sandbox_merchant_onboardings (merchant_id,request_key,request_hash,site_id,invite_hash)
-		VALUES ($1,$2,$3,$4,$5)`, merchant, key, hash[:], siteID, digest[:]); err != nil {
+		VALUES ($1,$2,$3,NULLIF($4,''),$5)`, merchant, key, hash[:], siteID, digest[:]); err != nil {
 		return 0, nil, err
 	}
-	status, apiKey, err := insertPlatformAPIKey(w, r, tx, actor, merchant, "Initial sandbox key")
-	if err != nil || status == 0 {
-		return status, nil, err
+	var initialKey *issuedAPIKey
+	if input.Profile != "agent" {
+		status, apiKey, err := insertPlatformAPIKey(w, r, tx, actor, merchant, "Initial sandbox key")
+		if err != nil || status == 0 {
+			return status, nil, err
+		}
+		initialKey = &apiKey
 	}
-	value := onboardingStatus{MerchantID: merchant, SiteID: siteID, Version: 1, ExpiresAt: expiry, Status: "pending"}
-	return http.StatusCreated, issuedOnboarding{issuedAdminInvitation{value, path}, apiKey},
+	profile := input.Profile
+	if profile == "" {
+		profile = "combined"
+	}
+	value := onboardingStatus{Profile: profile, MerchantID: merchant, SiteID: siteID, Version: 1, ExpiresAt: expiry, Status: "pending"}
+	return http.StatusCreated, issuedOnboarding{issuedAdminInvitation{value, path}, initialKey},
 		platformAudit(r, tx, actor, "merchant.onboard", merchant, merchant, value)
 }
 
@@ -249,4 +268,43 @@ func reissuePlatformAdminInvitation(w http.ResponseWriter, r *http.Request, tx *
 	value.Version++
 	value.ExpiresAt, value.Status = expiry, "pending"
 	return http.StatusCreated, issuedAdminInvitation{value, path}, platformAudit(r, tx, actor, "merchant.invite_reissue", merchant, merchant, value)
+}
+
+// An operator can add a line of business without replacing the existing identity.
+func expandBusinessProfile(w http.ResponseWriter, r *http.Request, tx *sql.Tx, actor, merchant string) (int, any, error) {
+	var in struct {
+		Enable string `json:"enable"`
+	}
+	if !parseJSON(w, r, &in) {
+		return 0, nil, nil
+	}
+	if in.Enable != "payments" && in.Enable != "agent" {
+		return spendError(w, 400, "invalid_profile", "Choose payments or agent.")
+	}
+	var profile, name string
+	ctx := r.Context()
+	err := tx.QueryRowContext(ctx, "SELECT business_profile,name FROM merchants WHERE id=$1 FOR UPDATE", merchant).Scan(&profile, &name)
+	if err != nil {
+		return 0, nil, err
+	}
+	if profile != "combined" && profile != in.Enable {
+		if profile == "agent" {
+			var site string
+			err = tx.QueryRowContext(ctx, `INSERT INTO merchant_sites(id,merchant_id,name,is_default) VALUES($1,$2,$3,true) RETURNING id`, newResourceID("site_"), merchant, name).Scan(&site)
+			if err != nil {
+				return 0, nil, err
+			}
+			_, err = tx.ExecContext(ctx, "UPDATE sandbox_merchant_onboardings SET site_id=$2 WHERE merchant_id=$1 AND site_id IS NULL", merchant, site)
+			if err != nil {
+				return 0, nil, err
+			}
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE merchants SET business_profile='combined' WHERE id=$1", merchant)
+		if err != nil {
+			return 0, nil, err
+		}
+		profile = "combined"
+		err = platformAudit(r, tx, actor, "merchant.business_enabled", merchant, merchant, map[string]string{"enable": in.Enable})
+	}
+	return 200, map[string]string{"business_profile": profile}, err
 }

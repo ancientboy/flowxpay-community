@@ -8,6 +8,7 @@ import (
 )
 
 type member struct {
+	Profile    string `json:"business_profile,omitempty"`
 	ID         string `json:"id"`
 	MerchantID string `json:"merchant_id"`
 	Name       string `json:"name"`
@@ -93,11 +94,11 @@ func (s *server) withMember(permission memberPermission, exclusive bool, next me
 		var m member
 		var verified, enabled bool
 		err = tx.QueryRowContext(ctx, `
-			SELECT m.id, m.merchant_id, m.name, m.role, true, sess.mfa_verified
-			FROM merchant_sessions AS sess JOIN merchant_members AS m ON m.id = sess.member_id
+			SELECT m.id, m.merchant_id, m.name, m.role, true, sess.mfa_verified, org.business_profile
+			FROM merchant_sessions AS sess JOIN merchant_members AS m ON m.id = sess.member_id JOIN merchants org ON org.id=m.merchant_id
 			WHERE sess.token_hash = $1 AND sess.expires_at > clock_timestamp()
 			  AND sess.revoked_at IS NULL AND m.disabled_at IS NULL
-			`+lock, digest[:]).Scan(&m.ID, &m.MerchantID, &m.Name, &m.Role, &m.Active, &verified)
+			`+lock, digest[:]).Scan(&m.ID, &m.MerchantID, &m.Name, &m.Role, &m.Active, &verified, &m.Profile)
 		if errors.Is(err, sql.ErrNoRows) {
 			memberUnauthorized(w)
 			return
@@ -117,6 +118,13 @@ func (s *server) withMember(permission memberPermission, exclusive bool, next me
 		}
 		if enabled && !verified {
 			memberUnauthorized(w)
+			return
+		}
+		route := strings.TrimPrefix(r.URL.Path, "/sandbox/workspace/")
+		agentRoute := route == "agent-pay" || strings.HasPrefix(route, "agent-pay/")
+		shared := route == "session" || route == "security" || strings.HasPrefix(route, "security/") || route == "invitations" || route == "members" || strings.HasPrefix(route, "members/")
+		if (m.Profile == "agent" && !agentRoute && !shared) || (m.Profile == "payments" && agentRoute) {
+			fail(w, 403, "business_not_enabled", "This business is not enabled for the merchant.")
 			return
 		}
 		if !m.permits(permission) {

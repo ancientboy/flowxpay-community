@@ -20,6 +20,27 @@
 
 开发者在 **商户后台 → API 文档 → Agent 消费 API** 查看四个接口的 cURL、Node.js 或 Python 示例，依次查询权限、报价、提交、查原单。以 12 USD 的报告为例，先确认返回的商品包含 `report`、收款方为 `reports.example`、报价候选为预期账户。提交使用返回的报价 ID，保存消费 ID 和业务单号。返回 `awaiting_approval` 时在商户后台审批，`unknown` 时只查原单；确认 `succeeded` 后可核对回执。接口按已授权订单使用沙盒卡，商户和 Agent 无需接收卡号或 CVV。个人自助开户、真实充值和第三方网站刷卡尚未开放。
 
+## 将 Agent 消费嵌入商户自己的产品
+
+运营开户时可以选 **仅 Agent 支付**、**仅传统收付** 或两者。独立 Agent 商户直接进入 Agent 工作台，无需站点或订单 API 密钥。运营可在商户配置的激活区域为已有单业务商户增开另一项业务。自部署沙盒中的既有商户延用原有两类能力。
+
+1. 商户管理员在 **Agent 支付** 连接测试付款账户，在 **产品应用** 中为每个产品分别配置付款账户、收款方、单笔和每用户月度上限（美元美分）。保存单次展示的 `fxapp_` 密钥到该产品后端。
+2. 外部 Agent 在独立的本地 MCP 进程中配置 `FLOWXPAY_BASE_URL`，首次授权时省略 `FLOWXPAY_SPEND_KEY`。调用 `authorization_challenge()`，将公开的 `code_challenge` 交给产品。直接接 HTTP 时，由 Agent 生成 32 个随机字节转为 64 位小写十六进制 verifier；对该 ASCII 字符串做 SHA-256，以无填充 base64url 编码得到 challenge。
+3. 产品服务端先认证自己的用户，从登录会话获取稳定的 `user_ref`。在用户主动连接 Agent 的流程中，把挑战值与该次会话关联。调用下例时替换字段；同一请求保留原幂等键。服务端只将 `approval_path` 交给该用户的浏览器，在已配置的 FlowXPay 前端域名打开；给 Agent 的结果仅含 `id`。不要实现把完整响应返回给 Agent 的透传接口。签发链接有效十分钟。
+4. 用户在独立页面核对产品、用户、Agent、账户、允许的收款方、额度和到期日，选择同意或拒绝。Agent 调用 `connect_authorization(authorization_id="返回的 id")`，成功后可沿用原来四个消费工具。MCP 进程在内存持有 verifier 和授权，关闭进程后可重新授权；长期服务可用 HTTP 将凭据存到服务端秘密存储。
+5. 在产品的「已连接的 Agent」页面，用应用密钥调用 `GET /v1/agent-pay/authorizations?user_ref=customer-17` 展示当前登录用户的授权记录；通过 `next_after` 翻页。用户取消连接时，产品后端以应用密钥请求 `POST /v1/agent-pay/authorizations/{id}/revoke`，正文为登录会话对应的 `{"user_ref":"customer-17"}`。管理员也可以停用整个应用。商户工作台的消费记录带有产品名称及用户编号。
+
+以下调用在产品后端执行，输入的挑战值来自 Agent，用户编号由产品的认证会话提供。
+
+```sh
+curl --fail-with-body "$FLOWXPAY_BASE_URL/v1/agent-pay/authorizations" \
+  -H "Authorization: Bearer $FLOWXPAY_APP_KEY" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: connect-request-101' \
+  --data '{"user_ref":"customer-17","agent_name":"Travel assistant","code_challenge":"<S256 challenge>","per_order":1300,"monthly":2000}'
+```
+
+HTTP Agent 用私有 verifier 作 Bearer，调用 `POST /v1/agent-pay/authorizations/{id}/exchange`。未确认返回 `409 authorization_pending`；拒绝或撤销后的申请无法发放有效密钥。成功返回的 `secret` 用于消费接口。重复交换只恢复同一份授权。授权期为 30 天；同一产品、同一用户的多份授权共用该用户本月已用金额，重新授权不会重置预算。产品之间及不同用户之间可以复用自己的业务单号。产品只为已登录用户委托商户的沙盒资金；持卡人开户、个人长期卡和真实资金尚需另行接入。
+
 ## 用一份授权体验两种支付
 
 1. 在仓库根目录按 README 安装本地开发依赖并运行 `bash scripts/local-sandbox.sh run`。打开终端给出的地址，使用启动时生成的成员会话登录商户后台，进入 **Agent 支付**。公开静态演示仅供浏览。
@@ -105,6 +126,16 @@ Start the self-hosted sandbox with `bash scripts/local-sandbox.sh run` after ins
 Install the pinned MCP dependency using the commands above. Configure your stdio client to launch the virtual environment's Python with the absolute path to `sdk/spend_mcp.py`. Provide `FLOWXPAY_SPEND_KEY` and `FLOWXPAY_BASE_URL` to the process. For HTTP use the same bearer grant and pass the request key as the `Idempotency-Key` header on both POST operations. Use the four tool examples above to purchase a report by card and a tool invocation by simulated USDC. Check the original intent for the outcome, attempt history and verified sandbox receipt. Use a stable business reference and idempotency key across retries.
 
 Quotes last ten minutes. Submission reserves the fee-inclusive total, applies the grant's UTC calendar-month limit and requests approval above the configured threshold. A confirmed pre-acceptance rejection can fail over within the quoted rail and destination at or below the original charge. An unknown outcome retains the hold and requires original-attempt lookup. Full refunds restore the sandbox funding account and retain the grant's consumed allowance.
+
+### Embed user-authorized spending in your product
+
+An operator can open an Agent-only, traditional payments or combined sandbox merchant. Agent-only onboarding opens the Agent workspace without provisioning a traditional API key or site. Existing single-business merchants can enable the other business in Operations.
+
+1. In **Agent payments**, connect funding accounts and create one application per product. Configure eligible accounts, the payee and limits in USD cents. Keep the one-time `fxapp_` key on the product server.
+2. Start one stdio MCP process per external Agent/user session with the API origin and no spending key. Call `authorization_challenge` and send the public challenge to the product. An HTTP Agent generates a random 32-byte verifier encoded as 64 lowercase hex characters, then sends the unpadded base64url SHA-256 digest of the ASCII verifier.
+3. Authenticate the user in your own product. Bind the challenge to this user-initiated session. Your backend calls `POST /v1/agent-pay/authorizations` using its application key, the signed-in user's reference and an idempotency key (see the cURL example above). Keep the authorization ID for the user's connected-Agents list. Give the Agent only the ID. Deliver the private approval link only to that user's browser on your configured FlowXPay frontend origin. Links expire in ten minutes.
+4. The user reviews the exact funding scope, payee, limits, Agent and expiry before approving or declining. The MCP tool `connect_authorization` exchanges the original ID and keeps the credential within the process. HTTP clients call `POST /v1/agent-pay/authorizations/{id}/exchange` with the verifier as Bearer. Pending returns 409. Successful retries recover the original grant. Use the four spending methods below with the resulting grant. MCP credentials live in process memory; a new process can start a new authorization.
+5. For the user's connected-Agents screen, call `GET /v1/agent-pay/authorizations?user_ref=customer-17` using the application key and the signed-in user's reference. Follow `next_after` to paginate. To disconnect, your backend calls `POST /v1/agent-pay/authorizations/{id}/revoke` with its application key and the authenticated user's `user_ref`. A merchant admin can also disable the product. Grants last 30 days. Monthly usage is shared across grants for the same product/user. Order references are independent per product/user. This sandbox authorizes purchases from merchant funding accounts. Individual cardholder enrollment and production card issuance require a separate program.
 
 ### Lithic issuer sandbox
 

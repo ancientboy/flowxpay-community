@@ -148,6 +148,7 @@ func (s *server) registerPlatformPreview(mux *http.ServeMux) {
 }
 
 type platformMerchant struct {
+	Profile  string `json:"business_profile,omitempty"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Sites    int    `json:"sites"`

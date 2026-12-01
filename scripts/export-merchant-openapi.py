@@ -8,6 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PATHS = (
+    "/agent-pay/authorizations", "/agent-pay/authorizations/{id}/revoke", "/agent-pay/consent", "/agent-pay/authorizations/{id}/exchange",
     "/agent-pay/capabilities", "/agent-pay/quotes", "/agent-pay/intents", "/agent-pay/intents/{id}",
     "/insights/balances","/insights/recovery","/insights/webhooks",
     "/capabilities", "/payments", "/payments/{id}", "/payments/{id}/refunds",
@@ -22,7 +23,7 @@ def export():
     merchant = {key: source[key] for key in ("openapi", "info", "servers", "security", "webhooks")}
     merchant["paths"] = {path: source["paths"][path] for path in PATHS}
     merchant["components"] = {
-        "securitySchemes": {name:source["components"]["securitySchemes"][name] for name in ("SandboxKey","InsightKey","SpendGrant")},
+        "securitySchemes": {name:source["components"]["securitySchemes"][name] for name in ("SandboxKey","InsightKey","SpendGrant","ApplicationKey","BrowserConsent","AgentVerifier")},
     }
 
     def collect(node):

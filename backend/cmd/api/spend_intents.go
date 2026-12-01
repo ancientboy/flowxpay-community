@@ -153,7 +153,11 @@ func submitSpendIntent(w http.ResponseWriter, r *http.Request, tx *sql.Tx, g spe
 		state = "awaiting_approval"
 	}
 	id = newResourceID("spend_")
-	res, err := tx.ExecContext(ctx, `INSERT INTO spend_intents(id,merchant_id,grant_id,quote_id,order_ref,request_key,state,account_id,total,period) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING`, id, g.Merchant, g.ID, in.Quote, in.Reference, key, state, route.Account, total)
+	scope := ""
+	if g.App != "" {
+		scope = g.App + "/" + g.User
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO spend_intents(id,merchant_id,grant_id,quote_id,order_ref,request_key,state,account_id,total,application_scope,period) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING`, id, g.Merchant, g.ID, in.Quote, in.Reference, key, state, route.Account, total, scope)
 	if err != nil {
 		return 0, nil, err
 	}

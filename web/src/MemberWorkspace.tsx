@@ -73,7 +73,7 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
   const { t, locale } = useLocale();
   const zh = locale === "zh-CN";
   const production = environment === "Production";
-  const [page, setPage] = useState<MerchantPage>(initialPage);
+  const [page, setPage] = useState<MerchantPage>(member.business_profile === "agent" ? "Agent payments" : member.business_profile === "payments" && initialPage === "Agent payments" ? "Overview" : initialPage);
   const [channelTab, setChannelTab] = useState<"rates" | "history">("rates");
   const [statementAccount, setStatementAccount] = useState("");
   const [orderRef, setOrderRef] = useState("");
@@ -134,7 +134,8 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
   }
 
   function navigation(title: MerchantPage) {
-    if (production && title === "Agent payments") return null;
+    if (member.business_profile === "agent" && !["Agent payments","Team & security","API documentation"].includes(title)) return null;
+    if ((production || member.business_profile === "payments") && title === "Agent payments") return null;
     if ((title === "Payment demos" && !showDemos) || (title === "API keys" && member.role !== "admin")) return null;
     const Icon = pages.find(item => item.title === title)!.icon;
     return <button key={title} type="button" className={page === title ? "active" : ""}
@@ -188,8 +189,8 @@ export function MemberWorkspace({ logo, token, member, signedOut, endSession, de
       </>}
       {page === "API keys" && member.role === "admin" && <APIKeys token={token} environment={environment} />}
       {page === "API keys" && !production && member.role === "admin" && <InsightKeys token={token}/>}
-      {page === "API documentation" && <MerchantDocs />}
-      {page==="Agent payments" && !production && <AgentSpend key={member.merchant_id} token={token} admin={member.role==="admin" && !demoLinks} />}
+      {page === "API documentation" && <MerchantDocs profile={member.business_profile}/>}
+      {page==="Agent payments" && !production && member.business_profile!=="payments" && <AgentSpend key={member.merchant_id} token={token} admin={member.role==="admin" && !demoLinks} />}
       {page === "Collection routing" && <CollectionRouting token={token} accessHistory={capabilities.routeAccessHistory} />}
       {environment==="Production" && page==="API keys" && member.role==="admin" && <MerchantEvents token={token}/>}
       {page === "Chargebacks" && <Chargebacks token={token} available={capabilities.chargebacks} />}

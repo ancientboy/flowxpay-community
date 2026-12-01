@@ -1,6 +1,9 @@
 """External payer application tools for the FlowXPay Community sandbox (stdio)."""
 from http.client import HTTPException
 from ipaddress import ip_address
+import base64
+import hashlib
+import secrets
 import os
 import re
 from typing import Annotated, Any, Literal
@@ -30,7 +33,7 @@ def configured_client():
     if url.scheme != "https" and not (local and url.scheme == "http"):
         raise ValueError("Use HTTPS for a remote sandbox.")
     key = os.environ.get("FLOWXPAY_SPEND_KEY", "")
-    if not re.fullmatch(r"fxg_[0-9a-f]{64}", key):
+    if key and not re.fullmatch(r"fxg_[0-9a-f]{64}", key):
         raise ValueError("Supply the external application's dedicated spending grant.")
     return FlowXPay(origin, key)
 
@@ -40,6 +43,27 @@ def build_server(client):
         "Sandbox only. Preserve the original order reference, quote ID and idempotency key. "
         "Read the original intent after interruption. An unknown outcome retains its budget hold."))
     root = "/v1/agent-pay"
+
+    if isinstance(client, FlowXPay) and not client.token:
+        verifier = secrets.token_hex(32)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+        @server.tool(annotations=Read)
+        def authorization_challenge() -> dict[str, str]:
+            """Send this public challenge to the merchant product. Its signed-in user reviews the request there."""
+            return {"code_challenge": challenge, "method": "S256"}
+
+        @server.tool(annotations=Write)
+        def connect_authorization(authorization_id: Ref) -> dict[str, str]:
+            """After user approval, connect this process to the original authorization without exposing the grant."""
+            exchanger = FlowXPay(client.origin.geturl(), verifier)
+            try:
+                grant = exchanger.request(f"{root}/authorizations/{authorization_id}/exchange",
+                                          key=authorization_id, body={})
+            except FlowXPayError as exc:
+                raise ToolError(f"Authorization exchange: {exc.code}") from None
+            client.token = grant["secret"]
+            return {"grant_id": grant["grant_id"]}
 
     def call(path, **kwargs):
         try:

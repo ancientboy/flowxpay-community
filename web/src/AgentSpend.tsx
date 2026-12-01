@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { activationGuide } from "./agentActivationGuide";
 import { Dialog } from "./Dialog";
 import {
   InventoryForm,
@@ -171,6 +172,7 @@ export function AgentSpend({
                   "The sandbox uses separate test balances and USD budgets.",
                 )}
               </p>
+              <p><a href={activationGuide(zh)}>{l("发卡通道开通与 API 接入指南", "Card issuing activation and API guide")}</a></p>
               {data.accounts.length === 0 ? (
                 <p>
                   {l("尚未连接付款账户。", "No funding accounts connected.")}

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { DownloadSimple } from "@phosphor-icons/react";
+import { activationGuide } from "./agentActivationGuide";
 import { MerchantDocCode as Code } from "./MerchantDocCode";
 import { LanguageSelect, useLocale } from "./locale";
 import { endpoints, errors, eventSample, json, languages, merchantContract, requestExample, signedRequestNode, webhookPython,
@@ -20,7 +21,7 @@ const choose = (value: Text, zh: boolean) => value[zh ? 1 : 0];
 const fieldNotes: Record<string, Text> = {
   "Idempotency-Key": ["Reuse for the same operation and input.", "同一操作、同一参数重试时须复用。"],
   "Content-Type": ["Send application/json.", "使用 application/json。"],
-  id: ["ID returned by FlowXPay.", "FlowXPay 返回的订单或退款 ID。"],
+  id: ["ID returned by FlowXPay.", "FlowXPay 返回的资源 ID。"],
   merchant_reference: ["Your exact order reference.", "商户的原始订单号，按完整值匹配。"],
   site_id: ["Optional. Omit for merchant-only attribution, even with one site. When supplied, it must match the authorized route or payout account. Keep the original value or omission on retry.", "可选。省略时仅归商户，即使只有一个站点。传入时须匹配已授权的代收路由或代付账户。重试保留首次的值或省略状态。"],
   amount_minor: ["Integer in minor units, e.g. 24900 = INR 249.00.", "最小货币单位的整数，例如 24900 = INR 249.00。"],
@@ -48,8 +49,8 @@ const siteAttribution: Text = [
   "代收和代付草稿都可省略 site_id。省略时订单仅归商户，即使商户只有一个站点。需要计入站点报表时，传入对应的 site_id。",
 ];
 const signing: Text = [
-  "Sandbox writes use a Bearer key and idempotency. For merchants enrolled in sandbox request signing, all merchant POST requests also require an Ed25519 signature. Webhooks use a separate HMAC key.",
-  "沙盒写操作使用 Bearer 密钥和幂等键。已开通沙盒逐笔签名的商户，所有商户 API 的 POST 请求还须提交 Ed25519 签名。Webhook 使用独立的 HMAC 密钥。",
+  "Sandbox writes use a Bearer key and idempotency. For merchants enrolled in sandbox request signing, signed merchant order API writes also require an Ed25519 signature. Agent purchases use their own spending grant. Webhooks use a separate HMAC key.",
+  "沙盒写操作使用 Bearer 密钥和幂等键。已开通沙盒逐笔签名的商户，订单 API 的签名写请求还须提交 Ed25519 签名。Agent 消费使用单独签发的消费授权。Webhook 使用独立的 HMAC 密钥。",
 ];
 const sandboxSignature: Text = [
   "Keep the private key on your server. Sandbox operators register its public key and key ID. Send application/json with the original bytes. The request timestamp is UTC Unix seconds and must be within 300 seconds. The nonce and signature are unpadded Base64URL; use a fresh random nonce and timestamp on retries, with the same payload and original idempotency key.",
@@ -187,6 +188,8 @@ export function MerchantDocs() {
         <button className="text-button" onClick={() => { if (signingBlock.current) { signingBlock.current.open = true; signingBlock.current.querySelector("summary")?.focus(); } }}>{zh ? "请求签名" : "Request signing"}</button>
         <button className="text-button" onClick={() => jumpToEndpoint("create-payment")}>{zh ? "代收" : "Collections"}</button>
         <button className="text-button" onClick={() => jumpToEndpoint("create-refund")}>{zh ? "退款" : "Refunds"}</button>
+        <button className="text-button" onClick={() => jumpToEndpoint("spend-capabilities")}>{zh ? "Agent 消费 API" : "Agent spending API"}</button>
+        <a href={activationGuide(zh)}>{zh ? "发卡通道开通指南" : "Card issuing activation guide"}</a>
         <button className="text-button" onClick={() => jumpToEndpoint("webhook")}>{zh ? "回调验签" : "Verify webhook"}</button>
       </nav>
       <details ref={signingBlock} className="docs-signing"><summary>{t("Sandbox request signing")}</summary><p className="muted">{choose(sandboxSignature, zh)}</p><Code source={signedRequestNode} /></details>
@@ -212,10 +215,13 @@ export function MerchantDocs() {
         <Code key={language} source={requestExample(endpoint, language)} />
         <h3>{t("Successful response")}</h3>
         {Object.keys(docs.responses).filter(status => status.startsWith("2")).map(status =>
-          <p key={status}><code>{status}</code> {statusNote(status, zh)}</p>)}
+          <p key={status}><code>{status}</code> {status === "201" && endpoint.id === "spend-submit" ? (zh ? "已受理。查看 state 判断消费进度。" : "Accepted. Inspect state for purchase progress.") : statusNote(status, zh)}</p>)}
         <Parameters values={docs.responseFields} zh={zh} label="Response fields" />
         <Code source={json(endpoint.output)} />
         <h3>{t("Error responses")}</h3>
+        {endpoint.path.startsWith("/agent-pay/") && <p>{zh
+          ? "401 时检查消费授权是否有效。403 时核对收款方和提交权限。409 时按 error.code 核对预算、可用通道、报价及原幂等键。"
+          : "For 401, check the spending grant. For 403, check the payee and submission permission. For 409, inspect error.code for budget, route, quote or idempotency conflicts."}</p>}
         {Object.keys(docs.responses).filter(status => errors[status]).map(status => {
           return <details key={status}><summary><code>{status}</code> {choose(errors[status].note, zh)}</summary>
             {failureSamples(status, endpoint).map(sample => <Code key={sample.error.code} source={json(sample)} />)}</details>;

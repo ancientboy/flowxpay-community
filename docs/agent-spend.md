@@ -4,6 +4,22 @@
 
 在自部署社区沙盒中，商户管理员为外部应用选择付款账户、收款方和预算。应用通过 HTTP 或本地 MCP 进程使用这份授权。接入方可以沿用自己的 Agent、模型和业务订单号。
 
+<a id="activation-zh"></a>
+
+## 商户如何开通
+
+| 你想做什么 | 谁来准备 | 开通后能做什么 |
+| --- | --- | --- |
+| 本机体验 Agent 消费 | 商户管理员按下节连接模拟付款账户，无需向发卡商申请 | 用测试预算走通报价、审批、消费和查单 |
+| 用 Lithic 官方沙盒联调 | 部署方准备带发卡权限的 Lithic 沙盒密钥，按下文配置允许使用的商户 ID。当前每个自部署实例仅绑定一个商户使用这份上游凭据 | 指定商户可通过同一套消费 API 测试按单开卡、模拟消费、查单及全额退款 |
+| 上线真实发卡 | 首次申请正式项目时，项目申请方联系 Lithic 商务，确认项目模式、地区、持卡人类型、资金来源和 Agent 用途。如已有获批项目，请客户经理确认现有授权范围 | 取得适用的项目批准后，还需单独完成生产适配、测试和上线。当前社区版仅提供沙盒连接器 |
+
+商户自带发卡项目时，由商户与其发卡商确认正式权限。如果由平台统一承接下游商户或向个人发卡，平台应先与发卡商确认这种分发方式、谁负责审核企业／持卡人以及谁提供资金。企业自用卡、员工业务卡和面向消费者发行的卡需要分别确认。开卡数量、地区、费用和资料清单以获批项目为准。[Lithic 正式开通说明](https://docs.lithic.com/docs/sign-up) · [项目接入说明](https://docs.lithic.com/docs/client-onboarding-guide) · [联系商务](https://www.lithic.com/about/contact)
+
+**商户交付给开发者的只有沙盒 API 地址和消费授权。** 管理员在 **Agent 支付 → 付款账户** 连接所需通道，再在 **支付授权** 中选择账户、收款方、单笔／月度预算、审批阈值及有效期；需要下单时开启提交权限。将一次性展示的 `fxg_` 授权密钥保存到应用服务端。上游密钥由部署方管理。
+
+开发者在 **商户后台 → API 文档 → Agent 消费 API** 查看四个接口的 cURL、Node.js 或 Python 示例，依次查询权限、报价、提交、查原单。以 12 USD 的报告为例，先确认返回的商品包含 `report`、收款方为 `reports.example`、报价候选为预期账户。提交使用返回的报价 ID，保存消费 ID 和业务单号。返回 `awaiting_approval` 时在商户后台审批，`unknown` 时只查原单；确认 `succeeded` 后可核对回执。接口按已授权订单使用沙盒卡，商户和 Agent 无需接收卡号或 CVV。个人自助开户、真实充值和第三方网站刷卡尚未开放。
+
 ## 用一份授权体验两种支付
 
 1. 在仓库根目录按 README 安装本地开发依赖并运行 `bash scripts/local-sandbox.sh run`。打开终端给出的地址，使用启动时生成的成员会话登录商户后台，进入 **Agent 支付**。公开静态演示仅供浏览。
@@ -65,6 +81,22 @@ payment_status(intent_id="<intent id>")
 3. 在订单详情发起全额退款。完成前保留已支付状态并显示退款进度。确认原卡上同额反向交易及 RETURN 事件后，订单显示已退款，保留原消费回执和独立退款回执。
 
 每次上游写入前持久化尝试记录。超时或重启后按原尝试核对；未知结果持续预占额度。运营可在订单详情查看上游处理步骤。当前接入使用主动查单，支持官方沙盒模拟卡消费，不涉及生产网络、商户网站结账或 Agentic Token。
+
+<a id="activation-en"></a>
+
+## Merchant activation
+
+| Goal | Who prepares access | Available outcome |
+| --- | --- | --- |
+| Try the local simulator | A merchant admin connects the simulated accounts below. No issuer application is needed. | Quote, approve, submit and check purchases with a test budget. |
+| Test the official Lithic sandbox | The deployment operator supplies an issuing-enabled sandbox key and designates one FlowXPay merchant per instance. | The designated merchant can test purchase-specific issuance, simulated clearing and full refunds through the spending API. |
+| Issue live cards | A new program applicant contacts Lithic Sales. Existing customers should confirm the intended countries, cardholder types, funding and Agent use with their account team. | An approved live program, a separate production connector and end-to-end verification are needed before launch. The community connector targets the sandbox. |
+
+For a merchant-owned program the merchant confirms its issuer approval. For a platform-sponsored program, first agree with the issuer on downstream distribution, business and cardholder onboarding, and funding responsibility. Corporate spending, employee cards and consumer issuance each need explicit program coverage. The issuer confirms documentation, limits and pricing. [Go live with Lithic](https://docs.lithic.com/docs/sign-up) · [Client onboarding](https://docs.lithic.com/docs/client-onboarding-guide) · [Contact Sales](https://www.lithic.com/about/contact)
+
+The merchant admin connects the funding account under **Agent payments**, then issues a spending grant with eligible accounts, payees, per-order and monthly limits, an approval threshold, expiry and submission permission. Give the developer the sandbox API origin and the one-time `fxg_` grant via the application's secret store. The operator retains the issuer key.
+
+Under **Merchant workspace → API docs → Agent spending API**, select cURL, Node.js or Python. Discover capabilities, quote a permitted offer, submit the returned quote ID and look up the resulting intent. For the USD 12 report verify the offer, the reports payee and the selected funding account first. Keep the intent ID, business reference and original idempotency keys. For `awaiting_approval`, ask a merchant admin to review. For `unknown`, keep looking up the original intent. Check the receipt after `succeeded`. The sandbox issues a card for the approved order. The Agent receives no card number or CVV. Consumer enrollment, live top-ups and external merchant checkout are outside this connector's current capabilities.
 
 ## English setup
 

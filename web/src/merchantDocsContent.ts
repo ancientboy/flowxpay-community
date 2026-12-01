@@ -24,6 +24,23 @@ type Endpoint = {
   id: string; title: Text; note: Text; method: "get" | "post"; path: keyof typeof contract.paths;
   uri: string; output: unknown; body?: object; idempotency?: string;
 };
+const spendOffer = { id: "report", payee: "reports.example", amount_usd_minor: 1200,
+  card_merchant: "sandbox-mid-reports", wallet_destination: "sandbox:usdc:reports" };
+const spendRoute = { account_id: "fund_example", provider: "lithic_sandbox", rail: "card", fee_usd_minor: 0, priority: 4 };
+const spendQuote = {
+  id: "quote_example", offer: spendOffer.id, payee: spendOffer.payee, destination: spendOffer.card_merchant,
+  rail: "card", policy: "lowest_fee", amount_usd_minor: 1200, fee_usd_minor: 0, total_usd_minor: 1200,
+  approval_required: true, candidates: [spendRoute], expires_at: "2026-01-01T12:10:00Z",
+  budget_currency: "USD", sandbox_usdc_atomic: null, network: null, asset: null,
+};
+const spendIntent = {
+  id: "spend_example", order_ref: "report-101", grant_id: "grant_example", quote_id: spendQuote.id,
+  state: "awaiting_approval", account_id: spendRoute.account_id, total_usd_minor: 1200, amount_usd_minor: 1200,
+  fee_usd_minor: 0, selection_policy: spendQuote.policy, offer: spendOffer.id, payee: spendOffer.payee,
+  destination: spendQuote.destination, rail: "card", created_at: "2026-01-01T12:01:00Z", updated_at: "2026-01-01T12:01:00Z",
+  approved_by: null, receipt: null, refund_receipt: null, refunded_by: null, reason: "", attempts: [],
+  provider_phase: null, settlement_evidence: null,
+};
 export const endpoints: Endpoint[] = [
   { id: "capabilities", title: ["List capabilities", "查询可用支付能力"],
     note: ["Read the enabled market, currency and method combinations for your merchant and sites.",
@@ -65,6 +82,29 @@ export const endpoints: Endpoint[] = [
     method: "get", path: "/collection-exceptions", uri: "/collection-exceptions", output: {
       data: [{ kind: "payment_confirmation_pending", payment_id: paymentID, subject_id: paymentID, at: "2026-01-01T12:05:00Z" }],
     } },
+  { id: "spend-capabilities", title: ["Discover Agent spending permissions", "查询 Agent 消费权限"],
+    note: ["Use the spending grant issued in Agent payments. Inspect authorized accounts, offers and remaining budget before quoting.",
+      "使用商户在 Agent 支付页签发的消费授权。先核对可用付款账户、商品和剩余预算，再报价。"],
+    method: "get", path: "/agent-pay/capabilities", uri: "/agent-pay/capabilities", output: {
+      environment: "sandbox", currency: "USD", offers: [spendOffer], monthly_remaining_usd_minor: 4000,
+      accounts: [{ account_id: spendRoute.account_id, provider: spendRoute.provider, available_usd_minor: 2000 }],
+      authorization: { id: spendIntent.grant_id, merchant_id: "M10028", accounts: [spendRoute.account_id],
+        payees: [spendOffer.payee], per_order: 2000, monthly: 4000, approval_above: 1000, can_pay: true },
+    } },
+  { id: "spend-quote", title: ["Quote an Agent purchase", "获取 Agent 消费报价"],
+    note: ["Use an offer from capabilities. Review destination, fee-inclusive total, route and approval requirement. The quote expires in ten minutes.",
+      "选择权限接口返回的商品。核对收款目标、含费金额、候选通道及是否需要审批。报价十分钟有效。"],
+    method: "post", path: "/agent-pay/quotes", uri: "/agent-pay/quotes", idempotency: "report-101-quote",
+    body: { offer: spendOffer.id, rail: "card", policy: "lowest_fee", expected_destination: spendOffer.card_merchant }, output: spendQuote },
+  { id: "spend-submit", title: ["Submit an Agent purchase", "提交 Agent 消费"],
+    note: ["Replace quote_example with the returned quote ID. Use a separate submission key and persist the order reference. A 201 acknowledges the request.",
+      "把 quote_example 替换为上一步返回的报价 ID。提交时使用独立幂等键并保存业务单号。201 表示已受理，支付结果见 state。"],
+    method: "post", path: "/agent-pay/intents", uri: "/agent-pay/intents", idempotency: "report-101-submit",
+    body: { quote_id: spendQuote.id, order_ref: spendIntent.order_ref }, output: spendIntent },
+  { id: "spend-status", title: ["Check an Agent purchase", "查询 Agent 消费结果"],
+    note: ["Use the intent ID returned at submission. For awaiting_approval, ask a merchant admin to review. For unknown, keep checking the original intent.",
+      "使用提交时返回的消费 ID。awaiting_approval 需商户管理员审批，unknown 请继续查原单。"],
+    method: "get", path: "/agent-pay/intents/{id}", uri: "/agent-pay/intents/" + spendIntent.id, output: spendIntent },
   { id: "service-payout", title: ["Create a payout draft", "创建代付草稿"], note: ["Requires a payout grant. A workspace reviewer approves separately.", "需代付授权，草稿由工作台另行审核。"], method: "post", path: "/service/payouts", uri: "/service/payouts", idempotency: "demo-payout-1", body: {merchant_reference:"demo-pay-1", account_id:"default_M10028_mock_pix",recipient_id:"EXAMPLE",currency:"BRL",amount_minor:100},output:{id:"EXAMPLE",status:"draft"} },
   { id: "service-payouts", title:["Find payout drafts","查找代付订单"],note:["Filter by exact reference.","按原单号精确匹配。"],method:"get",path:"/service/payouts",uri:"/service/payouts?reference=demo-pay-1",output:[] },
   { id: "service-get-payout",title:["Read a payout","查询代付详情"],note:["Read the original platform order.","读取原平台订单。"],method:"get",path:"/service/payouts/{id}",uri:"/service/payouts/EXAMPLE",output:{id:"EXAMPLE",status:"draft"} },
@@ -82,7 +122,9 @@ export type SampleLanguage = typeof languages[number];
 
 export function requestExample(endpoint: Endpoint, language: SampleLanguage) {
   const uri = "/v1" + endpoint.uri;
-  const credential = endpoint.path.startsWith("/insights/") ? "FLOWXPAY_INSIGHT_KEY" : "FLOWXPAY_API_KEY";
+  let credential = "FLOWXPAY_API_KEY";
+  if (endpoint.path.startsWith("/insights/")) credential = "FLOWXPAY_INSIGHT_KEY";
+  if (endpoint.path.startsWith("/agent-pay/")) credential = "FLOWXPAY_SPEND_KEY";
   const body = endpoint.body && JSON.stringify(endpoint.body);
   if (language === "cURL") {
     const lines = ['curl -sS -i "${FLOWXPAY_BASE_URL}' + uri + '"', '  -H "Authorization: Bearer ${' + credential + '}"'];

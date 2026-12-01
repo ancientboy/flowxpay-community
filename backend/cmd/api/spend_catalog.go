@@ -62,8 +62,14 @@ func spendOfferByID(ctx context.Context, tx *sql.Tx, merchant, id string) (spend
 	err := tx.QueryRowContext(ctx, "SELECT id,payee,amount,card_destination,wallet_destination FROM spend_offers WHERE merchant_id=$1 AND id=$2", merchant, id).Scan(&o.ID, &o.Payee, &o.Amount, &o.Card, &o.Wallet)
 	return o, err
 }
-func spendProviderByID(id string) (spendProvider, bool) {
-	for _, p := range spendProviders {
+func providersForMerchant(merchant string) []spendProvider {
+	if lithicEnabled(merchant) {
+		return append(slices.Clone(spendProviders), spendProvider{lithicProvider, "card", 0, 4})
+	}
+	return spendProviders
+}
+func spendProviderByID(merchant, id string) (spendProvider, bool) {
+	for _, p := range providersForMerchant(merchant) {
 		if p.ID == id {
 			return p, true
 		}
@@ -116,7 +122,7 @@ func spendCandidates(ctx context.Context, tx *sql.Tx, g spendGrant, o spendOffer
 		if err = rows.Scan(&account, &id, &balance); err != nil {
 			return nil, err
 		}
-		p, ok := spendProviderByID(id)
+		p, ok := spendProviderByID(g.Merchant, id)
 		if !ok || (rail != "" && p.Rail != rail) || o.destination(p.Rail) == "" || balance < o.Amount+p.Fee || o.Amount+p.Fee > g.PerOrder {
 			continue
 		}

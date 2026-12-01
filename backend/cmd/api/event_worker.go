@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"os"
 	"time"
 )
 
@@ -71,6 +72,9 @@ func (sandboxChannelRecovery) Lookup(ctx context.Context, tx *sql.Tx, lookup cha
 const maxChannelChecks = 8
 
 func (s *server) runEventWorker(ctx context.Context) {
+	if lithicEnabled(os.Getenv("FLOWXPAY_LITHIC_MERCHANT_ID")) {
+		go s.runLithicWorker(ctx)
+	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {

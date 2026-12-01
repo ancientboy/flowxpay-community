@@ -9,7 +9,8 @@ import (
 )
 
 const spendView = `SELECT i.id,i.order_ref,i.grant_id,i.quote_id,i.state,i.account_id,i.total AS total_usd_minor,q.amount AS amount_usd_minor,i.total-q.amount AS fee_usd_minor,q.policy AS selection_policy,q.offer,q.payee,q.destination,q.rail,i.created_at,i.updated_at,i.approved_by,i.receipt,i.refund_receipt,i.refunded_by,i.reason,
- (SELECT jsonb_build_object('asset',pr.asset,'network',pr.network,'atomic_amount',pr.atomic_amount,'verified',true) FROM spend_sim_proofs pr JOIN spend_provider_receipts e ON e.attempt_id=pr.attempt_id WHERE e.receipt=i.receipt) AS settlement_evidence,
+ (SELECT phase FROM spend_lithic_jobs l WHERE l.intent_id=i.id) AS provider_phase,
+ COALESCE((SELECT jsonb_build_object('asset','USD','network','lithic-sandbox','atomic_amount',q.amount,'verified',true) FROM spend_lithic_jobs l WHERE l.intent_id=i.id AND l.purchase_token=i.receipt), (SELECT jsonb_build_object('asset',pr.asset,'network',pr.network,'atomic_amount',pr.atomic_amount,'verified',true) FROM spend_sim_proofs pr JOIN spend_provider_receipts e ON e.attempt_id=pr.attempt_id WHERE e.receipt=i.receipt)) AS settlement_evidence,
  COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.created_at,t.id) FROM spend_attempts t WHERE t.intent_id=i.id),'[]') AS attempts
  FROM spend_intents i JOIN spend_quotes q ON q.id=i.quote_id `
 
@@ -23,7 +24,7 @@ func spendWorkspace(_ http.ResponseWriter, r *http.Request, tx *sql.Tx, m member
 	if err != nil {
 		return 0, nil, err
 	}
-	result := map[string]any{"environment": "sandbox", "providers": spendProviders, "offers": offers}
+	result := map[string]any{"environment": "sandbox", "providers": providersForMerchant(m.MerchantID), "offers": offers}
 	for field, sqlText := range queries {
 		args := []any{m.MerchantID}
 		if field == "intents" && r.URL.Query().Get("order_ref") != "" {
@@ -45,13 +46,13 @@ func connectSpendAccount(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m m
 	if !parseJSON(w, r, &in) {
 		return 0, nil, nil
 	}
-	if _, ok := spendProviderByID(in.Provider); !ok {
+	if _, ok := spendProviderByID(m.MerchantID, in.Provider); !ok {
 		return spendError(w, 400, "unsupported_provider", "Select a registered sandbox provider.")
 	}
 	var id string
 	err := tx.QueryRowContext(r.Context(), `INSERT INTO spend_accounts(id,merchant_id,provider,opening_minor,created_by) VALUES($1,$2,$3,100000,$4)
  ON CONFLICT(merchant_id,provider) DO UPDATE SET provider=EXCLUDED.provider RETURNING id`, newResourceID("fund_"), m.MerchantID, in.Provider, m.ID).Scan(&id)
-	if err == nil {
+	if err == nil && in.Provider != lithicProvider {
 		err = createSandboxSigner(r.Context(), tx, id)
 	}
 	return 200, map[string]string{"id": id}, err
@@ -71,7 +72,7 @@ func updateSpendAccount(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m me
 		return 0, nil, err
 	}
 	var id string
-	err := tx.QueryRowContext(r.Context(), `UPDATE spend_accounts SET enabled=$3,behavior=$4 WHERE merchant_id=$1 AND id=$2 RETURNING id`, m.MerchantID, r.PathValue("id"), *in.Enabled, in.Behavior).Scan(&id)
+	err := tx.QueryRowContext(r.Context(), `UPDATE spend_accounts SET enabled=$3,behavior=$4 WHERE merchant_id=$1 AND id=$2 AND (provider<>'lithic_sandbox' OR $4='normal') RETURNING id`, m.MerchantID, r.PathValue("id"), *in.Enabled, in.Behavior).Scan(&id)
 	return 200, map[string]string{"id": id}, err
 }
 func issueSpendGrant(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m member) (int, any, error) {
@@ -93,7 +94,7 @@ func issueSpendGrant(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m membe
 	if !clientID.MatchString(issueKey) {
 		return spendError(w, 400, "invalid_key", "Supply an Idempotency-Key for credential issuance.")
 	}
-	if !validPlatformLabel(in.Label) || in.PerOrder <= 0 || in.Monthly < in.PerOrder || in.Monthly > 1000000000 || in.Approval < 0 || in.Approval > in.PerOrder || !in.Expires.After(time.Now()) || len(in.Accounts) == 0 || len(in.Accounts) > len(spendProviders) || len(in.Payees) == 0 || len(in.Payees) > 100 {
+	if !validPlatformLabel(in.Label) || in.PerOrder <= 0 || in.Monthly < in.PerOrder || in.Monthly > 1000000000 || in.Approval < 0 || in.Approval > in.PerOrder || !in.Expires.After(time.Now()) || len(in.Accounts) == 0 || len(in.Accounts) > len(providersForMerchant(m.MerchantID)) || len(in.Payees) == 0 || len(in.Payees) > 100 {
 		return spendError(w, 400, "invalid_policy", "Check limits, expiry, accounts and allowed payees.")
 	}
 	catalog, err := availableSpendOffers(r.Context(), tx, m.MerchantID)

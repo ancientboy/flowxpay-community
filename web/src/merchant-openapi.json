@@ -2137,12 +2137,19 @@
           "reason": {
             "type": "string"
           },
+          "provider_phase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "External sandbox processing or original-transaction verification phase."
+          },
           "settlement_evidence": {
             "type": [
               "object",
               "null"
             ],
-            "description": "Verified simulator settlement, with an atomic asset amount and network identity.",
+            "description": "Verified sandbox settlement (local simulator or authenticated issuer lookup), with an atomic asset amount and network identity.",
             "properties": {
               "asset": {
                 "type": "string"

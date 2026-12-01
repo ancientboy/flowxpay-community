@@ -76,7 +76,7 @@ func (s *server) processSpend(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	var merchant, id string
-	err = tx.QueryRowContext(ctx, `SELECT i.merchant_id,i.id FROM spend_intents i JOIN spend_grants g ON g.id=i.grant_id JOIN spend_quotes q ON q.id=i.quote_id WHERE (i.state='queued' OR (i.state='unknown' AND i.reason<>'evidence_mismatch')) OR (i.state='awaiting_approval' AND LEAST(q.expires_at,g.expires_at)<=clock_timestamp()) ORDER BY i.updated_at,i.id LIMIT 1`).Scan(&merchant, &id)
+	err = tx.QueryRowContext(ctx, `SELECT i.merchant_id,i.id FROM spend_intents i JOIN spend_grants g ON g.id=i.grant_id JOIN spend_quotes q ON q.id=i.quote_id WHERE (i.state='queued' OR (i.state='unknown' AND i.reason<>'evidence_mismatch' AND NOT EXISTS (SELECT FROM spend_lithic_jobs j WHERE j.intent_id=i.id))) OR (i.state='awaiting_approval' AND LEAST(q.expires_at,g.expires_at)<=clock_timestamp()) ORDER BY i.updated_at,i.id LIMIT 1`).Scan(&merchant, &id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -87,13 +87,16 @@ func (s *server) processSpend(ctx context.Context) error {
 		return err
 	}
 	var i spendInstruction
-	var state, offer, reason string
+	var state, offer, reason, provider string
 	var active, enabled bool
 	var candidates []byte
-	err = tx.QueryRowContext(ctx, `SELECT i.state,i.account_id,i.reason,q.offer,q.destination,q.rail,q.amount,q.candidates,a.behavior,a.enabled,
- g.revoked_at IS NULL AND LEAST(g.expires_at,q.expires_at)>clock_timestamp() FROM spend_intents i JOIN spend_grants g ON g.id=i.grant_id JOIN spend_quotes q ON q.id=i.quote_id JOIN spend_accounts a ON a.id=i.account_id WHERE i.id=$1`, id).Scan(&state, &i.Account, &reason, &offer, &i.Destination, &i.Rail, &i.Amount, &candidates, &i.Behavior, &enabled, &active)
+	err = tx.QueryRowContext(ctx, `SELECT i.state,i.account_id,i.reason,q.offer,q.destination,q.rail,q.amount,q.candidates,a.behavior,a.enabled,a.provider,
+ g.revoked_at IS NULL AND LEAST(g.expires_at,q.expires_at)>clock_timestamp() FROM spend_intents i JOIN spend_grants g ON g.id=i.grant_id JOIN spend_quotes q ON q.id=i.quote_id JOIN spend_accounts a ON a.id=i.account_id WHERE i.id=$1`, id).Scan(&state, &i.Account, &reason, &offer, &i.Destination, &i.Rail, &i.Amount, &candidates, &i.Behavior, &enabled, &provider, &active)
 	if err != nil {
 		return err
+	}
+	if state == "unknown" && provider == lithicProvider {
+		return nil
 	}
 	if state == "unknown" {
 		if err = settleSpend(ctx, tx, id); err != nil {
@@ -131,8 +134,17 @@ func (s *server) processSpend(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if provider == lithicProvider && enabled && lithicEnabled(merchant) {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO spend_lithic_jobs(intent_id,attempt_id,phase) VALUES($1,$2,'issue')", id, i.Attempt); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE spend_intents SET state='unknown',reason='lithic_processing',updated_at=now() WHERE id=$1", id); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	outcome := "rejected"
-	if enabled {
+	if enabled && provider != lithicProvider {
 		var adapter spendAdapter = sandboxCardSpend{}
 		if i.Rail == "stablecoin" {
 			adapter = sandboxWalletSpend{}

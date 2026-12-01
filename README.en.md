@@ -22,6 +22,8 @@ Merchants can connect an AI client with a dedicated read-only key to inspect ord
 
 External agents can spend from sandbox funding accounts under merchant-defined limits through HTTP or MCP. [Agent payments guide](docs/agent-spend.md#english-setup)
 
+Use the optional Lithic issuer sandbox to test card issuance, authorization, clearing and refunds through the same HTTP or MCP integration. [Lithic setup](docs/agent-spend.md#lithic-issuer-sandbox)
+
 ## Quick start
 
 Start Docker Engine 28 or later with Compose v2, then run:

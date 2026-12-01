@@ -55,6 +55,7 @@ type Intent = {
     verified: boolean;
   } | null;
   receipt: string | null;
+  provider_phase?: string | null;
   refund_receipt: string | null;
   reason: string;
   attempts: {
@@ -82,6 +83,23 @@ const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const names: Record<string, [string, string]> = {
   sandbox_card_a: ["模拟发卡商 A", "Sandbox issuer A"],
   sandbox_card_b: ["模拟发卡商 B", "Sandbox issuer B"],
+  find_card: ["核对发卡结果", "Checking issued card"],
+  issue: ["发卡", "Issuing card"],
+  authorize: ["发起授权", "Authorizing"],
+  find_auth: ["核对授权", "Checking authorization"],
+  clear: ["提交清算", "Submitting clearing"],
+  find_clear: ["核对清算", "Checking clearing"],
+  paid: ["已核实清算", "Clearing verified"],
+  refund: ["提交退款", "Submitting refund"],
+  find_refund: ["核对退款", "Checking refund"],
+  done: ["已核实退款", "Refund verified"],
+  seal: ["关闭已消费卡片", "Closing spent card"],
+  find_sealed: ["确认消费卡已关闭", "Verifying spent card closure"],
+  close: ["关闭卡片", "Closing card"],
+  find_closed: ["核对关卡结果", "Checking card closure"],
+  stopped: ["已终止", "Stopped"],
+  review: ["需人工核对", "Review needed"],
+  lithic_sandbox: ["Lithic 官方沙盒", "Lithic sandbox"],
   sandbox_wallet: ["模拟 USDC 钱包", "Sandbox USDC wallet"],
   normal: ["正常", "Normal"],
   lose_response: ["受理后丢失响应", "Lost response after acceptance"],
@@ -290,7 +308,12 @@ export function AgentSpend({
                       <small>{i.payee}</small>
                     </td>
                     <td>{money(i.total_usd_minor)}</td>
-                    <td>{text(i.state)}</td>
+                    <td>
+                      {text(i.state)}
+                      {i.reason === "lithic_refund_pending" && (
+                        <small> · {l("退款核对中", "Verifying refund")}</small>
+                      )}
+                    </td>
                     <td>
                       <div className="header-actions">
                         <button
@@ -320,7 +343,7 @@ export function AgentSpend({
                               {l("取消", "Cancel")}
                             </button>
                           )}
-                        {admin && i.state === "succeeded" && (
+                        {admin && !i.reason && i.state === "succeeded" && (
                           <button
                             className="secondary"
                             onClick={() =>
@@ -417,13 +440,14 @@ export function AgentSpend({
                     name="behavior"
                     defaultValue={action.account.behavior}
                   >
-                    {["normal", "lose_response", "reject_before_accept"].map(
-                      (k) => (
-                        <option key={k} value={k}>
-                          {text(k)}
-                        </option>
-                      ),
-                    )}
+                    {(action.account.provider === "lithic_sandbox"
+                      ? ["normal"]
+                      : ["normal", "lose_response", "reject_before_accept"]
+                    ).map((k) => (
+                      <option key={k} value={k}>
+                        {text(k)}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </InventoryForm>
@@ -623,6 +647,13 @@ export function AgentSpend({
                     [l("费用", "Fee")]: money(selected.fee_usd_minor),
                     [l("回执", "Receipt")]: selected.receipt,
                     [l("退款凭证", "Refund receipt")]: selected.refund_receipt,
+                    ...(selected.provider_phase
+                      ? {
+                          [l("上游步骤", "Issuer step")]: text(
+                            selected.provider_phase,
+                          ),
+                        }
+                      : {}),
                     [l("结算证明", "Settlement proof")]:
                       selected.settlement_evidence
                         ? (selected.settlement_evidence.asset === "USDC-test"

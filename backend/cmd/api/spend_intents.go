@@ -201,6 +201,17 @@ func manageSpendIntent(w http.ResponseWriter, r *http.Request, tx *sql.Tx, m mem
 		}
 	case "refund":
 		if state == "succeeded" {
+			var external bool
+			if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT FROM spend_lithic_jobs WHERE intent_id=$1)", id).Scan(&external); err != nil {
+				return 0, nil, err
+			}
+			if external {
+				_, err = tx.ExecContext(ctx, "UPDATE spend_lithic_jobs SET phase='refund',checks=0,next_check=now() WHERE intent_id=$1 AND phase='paid'", id)
+				if err == nil {
+					_, err = tx.ExecContext(ctx, "UPDATE spend_intents SET refunded_by=COALESCE(refunded_by,$2),reason=CASE WHEN reason='' THEN 'lithic_refund_pending' ELSE reason END WHERE id=$1", id, m.ID)
+				}
+				break
+			}
 			var refund string
 			err = tx.QueryRowContext(ctx, `INSERT INTO spend_provider_refunds(receipt,refund_receipt,total_usd_minor)
              SELECT e.receipt,$2,i.total FROM spend_intents i JOIN spend_provider_receipts e ON e.receipt=i.receipt WHERE i.id=$1

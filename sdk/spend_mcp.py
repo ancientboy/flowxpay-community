@@ -62,7 +62,7 @@ def build_server(client):
         return call("/quotes", key=request_key, body=dict(offer=offer, rail=rail, policy=policy,
                                                          expected_destination=expected_destination))
 
-    @server.tool(annotations=Write)
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
     def submit_payment(quote_id: Ref, order_ref: Ref, request_key: Ref) -> dict[str, Any]:
         """Reserve sandbox funds and submit for approval or execution. Reuse all identifiers on retry."""
         return call("/intents", key=request_key, body=dict(quote_id=quote_id, order_ref=order_ref))

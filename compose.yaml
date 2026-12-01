@@ -66,6 +66,8 @@ services:
     restart: unless-stopped
     environment:
       - FLOWXPAY_LOCAL_PLATFORM_ACCOUNTS
+      - FLOWXPAY_LITHIC_SANDBOX_KEY
+      - FLOWXPAY_LITHIC_MERCHANT_ID
     security_opt:
       - no-new-privileges:true
     volumes:
